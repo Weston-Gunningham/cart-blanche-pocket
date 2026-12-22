@@ -33,6 +33,7 @@ func begin(n: int) -> void:
 	g.hole_began()
 func left_out(p: Golfer) -> void: ## someone went home
 	p.away = true; p.fin = true; if p.ball: p.drop()
+	if players.all(func(q): return q == me or q.away): limit = 0.0 ## nobody is waiting for you now
 func total(p: Golfer) -> int: return p.scores.reduce(func(a, b): return a + int(b), 0)
 func versus(p: Golfer) -> int: ## over or under par so far
 	var s := 0

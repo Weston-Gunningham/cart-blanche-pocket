@@ -1,0 +1,14 @@
+// Two real copies of the game in a room with a pretend host that talks nonsense and then leaves mid-round.
+// Needs `npm start` running and Godot: node tests/online.mjs
+import { spawn } from 'node:child_process'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import WebSocket from 'ws';
+const R = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), ROOM = 'H' + Math.random().toString(36).slice(2, 5).toUpperCase(); let ids = [], out = ['', ''];
+const ws = new WebSocket('ws://localhost:8791/ws'), say = (d) => ws.send(JSON.stringify({ t: 'm', d })), W = (ms) => new Promise((r) => setTimeout(r, ms));
+ws.on('message', (b) => { const m = JSON.parse(b); if (m.t === 'in') ids = m.ids; if (m.t === 'join') ids.push(m.id); if (m.t === 'm' && m.d.k === 'c') ws.send(JSON.stringify({ t: 'm', to: m.f, d: { k: 'C', a: m.d.a, h: performance.now() / 1000 } })); });
+await new Promise((r) => ws.on('open', r)); ws.send(JSON.stringify({ t: 'hi', room: ROOM, id: 'hostbot1', make: true }));
+const bots = [0, 1].map((i) => { const p = spawn('bash', ['g.sh', '--headless', '--path', 'project', '--', '--auto=on', '--room=' + ROOM], { cwd: R }); p.stdout.on('data', (d) => (out[i] += d)); p.stderr.on('data', (d) => (out[i] += d)); return p; });
+for (let i = 0; i < 60 && ids.length < 3; i++) await W(250); await W(1500); if (ids.length < 3) { console.log('The two copies never joined', ids); process.exit(1); }
+say({ k: 'me', n: '<b>Hosty McLongname</b>', l: { s: 99, h: -4, hat: 'x', paint: null } }); say({ k: 's', x: 1e99, y: -5, d: 77 }); say({ k: 's', x: 'a' }); say({ k: 'h', i: 0, x: 'NaN', p: {} }); say({ k: 'start', c: 0, o: 'no', ids: 4 }); say({ k: 'start', c: 0, o: [], ids }); say({ k: 'e', e: 'aaaa' }); say({ k: 'hole', i: 5 });
+say({ k: 'start', c: 0, o: [2, 4, 17], ids }); await W(6000); say({ k: 'h', i: 0, n: 1, x: 72, y: 150, a: -1.5, p: 0.5, t: performance.now() / 1000 }); say({ k: 'r', i: 0, n: 900, x: -1e9, y: null, s: 'cup?' }); await W(3000); ws.send('{"t":"bye"}'); console.log('host left', ROOM);
+const cards = (s) => s.split('\n').filter((l) => l.startsWith('CARD')).map((l) => l.replace(/^CARD /, '')); for (let i = 0; i < 80; i++) { await W(500); if (out.every((s) => cards(s).length >= 3)) break; } await W(1500); for (const p of bots) p.stdin.end(), p.kill();
+spawn('bash', ['-c', `taskkill //PID ${bots.map((p) => p.pid).join(' //PID ')} //T //F`]);
+const [a, b] = out.map(cards), bad = out.join('\n').split('\n').filter((l) => /SCRIPT ERROR|res:\/\/src/.test(l)); console.log(a.join('\n')); console.log('same on both phones:', JSON.stringify(a) === JSON.stringify(b), '| holes played:', a.length, b.length, '| script errors:', bad.length); if (bad.length) console.log(bad.slice(0, 6).join('\n')); process.exit(bad.length || a.length < 3 || JSON.stringify(a) !== JSON.stringify(b) ? 1 : 0);

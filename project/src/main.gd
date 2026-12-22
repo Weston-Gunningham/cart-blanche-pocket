@@ -609,11 +609,13 @@ func _failed(why: String) -> void:
 func _joined(id: String) -> void:
 	if not peers.has(id): var w := Walker.new(Look.make(), "..."); w.put(me.tile + Vector2i(0, 1)); w.hidden = true; peers[id] = {"walker": w, "name": "...", "queue": [], "t": 0.0}
 	_tell_me(id); _tell_step()
+	if round and round.kind == "online" and net.host and _golfer(id) == null: net.send({"k": "wait", "i": round.i + 1, "o": round.order.size()}, id)
 	if round and round.kind == "online" and net.host: var p := _golfer(id); if p: p.away = false; net.send({"k": "start", "c": round.course, "o": round.order, "ids": round.players.map(func(q): return net.me if q == my else q.id), "i": round.i, "s": round.players.map(func(q): return q.scores), "lim": round.limit}, id)
 func _left(id: String) -> void:
 	if not peers.has(id): return
 	var p := _golfer(id); if p: round.left_out(p)
 	ui.toast = ["%s left" % peers[id].name, 2.0, ""]; peers.erase(id)
+	if round and round.kind == "online" and net.host and round.state == "hold" and round.i >= 0 and round.i + 1 < round.order.size(): net.send({"k": "hole", "i": round.i + 1}); round.begin(round.i + 1) ## the leader left between holes: you lead now
 func _golfer(id: String) -> Golfer:
 	if round: for p in round.players: if p.id == id: return p
 	return null
@@ -661,6 +663,7 @@ func _message(f: String, d: Dictionary) -> void: ## everything here came from an
 				if i > round.i and i < round.order.size(): ui.clear(); round.begin(i)
 		"lim": if round and round.kind == "online" and int(num(d, "i", 0, 18)) == round.i: round.limit = clampf(num(d, "t", 0, 1e12), clock + 5.0, clock + 95.0)
 		"quit": if p: round.left_out(p)
+		"wait": if round == null: ui.toast = ["They are on hole %d of %d" % [int(num(d, "i", 1, 18)), int(num(d, "o", 1, 18))], 5.0, "You can join the next round"]
 func settle_remote(p: Golfer) -> void:
 	if p.final == null or p.moving and clock - p.final.t < 1.6: return
 	var f: Dictionary = p.final; p.final = null; p.ball.put(clampf(f.x, 0, 999), clampf(f.y, 0, 999)); p.strokes = maxi(1, f.n)
