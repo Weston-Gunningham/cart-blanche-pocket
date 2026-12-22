@@ -1,0 +1,19 @@
+{
+  "name": "cart-blanche-pocket",
+  "version": "1.0.0",
+  "description": "A retro mini golf world: 90 holes, people, carts, rivals and online play. Made with Godot.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs",
+    "art": "node tools/font.mjs && node tools/sprites.mjs && node tools/world.mjs && node tools/audio.mjs",
+    "build": "node tools/build.mjs",
+    "test": "node --test tests/"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  }
+}
