@@ -54,17 +54,19 @@ func _ready() -> void:
 	while pars.size() < 90: pars.append(2)
 	me = Walker.new(Save.d.look, Save.d.name); me.on_sound = _me_sound; me.on_arrive = _arrived; my = Golfer.new(world, "me", Save.d.name, Save.d.look, me); scene.me = me
 	_people(); var at: Array = Save.d.at; var t := Vector2i(world.info.town[0], int(world.info.town[1]) + 5); if at.size() == 2 and world.stand(int(at[0]), int(at[1])) and int(at[1]) < int(world.info.h0): t = Vector2i(int(at[0]), int(at[1]))
-	me.put(t, 2); me.riding = Save.d.ride and Save.d.name != ""; cam = me.pos; get_window().size_changed.connect(_fit); _fit(); net.message.connect(_message); net.joined.connect(_joined); net.left.connect(_left); net.opened.connect(_opened); net.failed.connect(_failed)
+	me.put(t, 2); me.riding = Save.d.ride and Save.d.name != ""; cam = me.pos; get_window().size_changed.connect(_fit, CONNECT_DEFERRED); _fit(); net.message.connect(_message); net.joined.connect(_joined); net.left.connect(_left); net.opened.connect(_opened); net.failed.connect(_failed)
 	if OS.has_feature("web"): link_room = str(JavaScriptBridge.eval("(new URLSearchParams(location.search).get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4)", true))
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--room="): link_room = a.get_slice("=", 1)
-	for a in OS.get_cmdline_user_args(): if a.begins_with("--auto="): auto = a.get_slice("=", 1); speed = 8.0; Engine.time_scale = 8.0; Save.d.name = "AUTO"
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--auto="): auto = a.get_slice("=", 1); speed = 1.0 if auto == "on" else 8.0; Engine.time_scale = speed; Save.d.name = "Robo" if auto == "on" else "AUTO"
 	sfx.music("title"); scene.actors = [me]
 	_dev()
 func _me_sound(s: String) -> void: sfx.play(s)
 func _fit() -> void: ## whole-number pixels, about 15 tiles across on a phone
-	var w := get_window(); var s := Vector2(w.size); var k := maxi(1, roundi(s.x / 226.0)) if s.y > s.x * 1.15 else maxi(1, roundi(s.y / 250.0)); w.content_scale_size = Vector2i(maxi(120, int(s.x / k)), maxi(120, int(s.y / k)))
+	var w := get_window(); var s := Vector2(w.size); var k := maxi(1, roundi(s.x / 226.0)) if s.y > s.x * 1.15 else clampi(roundi(s.y / 250.0), 1, maxi(1, int(s.x / 420.0))); var z := Vector2i(maxi(120, int(s.x / k)), maxi(120, int(s.y / k))); if w.content_scale_size != z: w.content_scale_size = z
 	_lay.call_deferred()
-func _lay() -> void: picture = deck.layout(get_viewport_rect().size); ui.area = picture
+func _lay() -> void: picture = deck.layout(get_viewport_rect().size); _fence()
+var fenced := ""
+func _fence() -> void: fenced = deck.mode; ui.whole = picture; ui.off = 98.0 if deck.mode == "over" else 0.0; ui.area = Rect2(0, 0, picture.size.x - ui.off * 2.0 - (8.0 if ui.off > 0.0 else 0.0), picture.size.y)
 func _people() -> void:
 	var r := RandomNumberGenerator.new(); r.seed = 41; var n := 0
 	for q in world.info.npcs:
@@ -99,7 +101,7 @@ func _process(dt: float) -> void:
 	if auto != "": _auto(dt)
 	_putt(dt); _hurt(); _camera(dt); _hints()
 	scene.clock = clock; scene.tick(dt); scene.aim = {"pos": my.at(), "ang": aim, "pow": power if meter >= 0.0 or dragging else 0.35} if mode == "putt" and my.ball and not my.moving else {}
-	scene.names_off = mode == "putt"; scene.ghost = me.pos if mode != "watch" else Vector2(-999, -999); scene.golfers = round.players if round else []; var seen := picture.size; scene.view = Rect2(cam - seen * 0.5, seen); world.look_at_rect(scene.view.grow(2.0), clock); position = (picture.position + picture.size * 0.5 - cam).round()
+	scene.room = _room() if room_name != "" else Rect2(); scene.names_off = mode == "putt"; scene.ghost = me.pos if mode != "watch" else Vector2(-999, -999); scene.golfers = round.players if round else []; var seen := picture.size; scene.view = Rect2(cam - seen * 0.5, seen); world.look_at_rect(scene.view.grow(2.0), clock); position = (picture.position + picture.size * 0.5 - cam).round()
 	var near: Array = [me] if mode != "title" else []
 	for w: Walker in npcs: if scene.view.grow(40.0).has_point(w.pos): near.append(w)
 	for id in peers: near.append(peers[id].walker)
@@ -170,6 +172,8 @@ func _camera(dt: float) -> void:
 	var want := me.pos - Vector2(0, 10); var k := 1.0
 	if mode == "title":
 		title_t += dt; var h: int = [2, 17, 21, 38, 54, 72][int(title_t / 9.0) % 6]; var u := fmod(title_t, 9.0) / 9.0; var hh := world.holes[h]; want = Vector2(world.pos[h]) * 16.0 + Vector2(hh.w * 8.0 - 60.0 + u * 120.0, hh.h * 8.0 + 30.0 - u * 60.0); cam = want; return
+	if room_name != "":
+		var r := _room(); var free := (r.size - picture.size + Vector2(48, 48)).max(Vector2.ZERO) * 0.5; want = want.clamp(r.get_center() - free, r.get_center() + free)
 	if mode == "putt" and my.ball:
 		var hh := world.holes[my.hole]; var b := my.at(); var cup := Vector2(world.pos[my.hole]) * 16.0 + hh.cup; var h := picture.size * 0.5 - Vector2(38, 44); peek = move_toward(peek, 1.0 if deck.is_held("up") and meter < 0.0 else 0.0, dt * 3.0); var m := (b + cup) * 0.5; want = Vector2(clampf(m.x, b.x - h.x, b.x + h.x), clampf(m.y, b.y - h.y, b.y + h.y)); want = want.lerp(cup, peek); k = 1.0 - exp(-dt * 7.0)
 	elif mode == "watch" and my.ball: want = my.at(); k = 1.0 - exp(-dt * 8.0)
@@ -179,6 +183,8 @@ func _camera(dt: float) -> void:
 	if cam.distance_to(want) > 700.0: cam = want
 	else: cam = cam.lerp(want, k)
 	if absf(cam.x - want.x) < 0.6 and absf(cam.y - want.y) < 0.6: cam = want
+
+func _room() -> Rect2: var r: Dictionary = world.info.rooms[room_name]; return Rect2(int(r.x) * 16, int(r.y) * 16, int(r.w) * 16, int(r.h) * 16)
 
 # ---- hitting mode
 func _putt(dt: float) -> void:
@@ -294,7 +300,8 @@ func _indoor(t: Vector2i) -> String:
 	if t.x < 0 or t.y >= world.h or world.stand(t.x, t.y): return ""
 	return ["in.shelf", "in.pc", "in.plant", "in.desk"][posmod(t.x * 3 + t.y, 4)]
 func _hints() -> void:
-	var h := {}
+	if deck.mode != fenced: _fence()
+	var h := {}; if deck.quiet != ui.busy(): deck.quiet = ui.busy(); deck.queue_redraw()
 	if ui.busy(): h = {"A": "OK", "B": "Back"}
 	elif mode == "putt": h = {"A": "Hit!" if meter >= 0.0 else "Swing", "B": "Stop" if meter >= 0.0 else "Leave"}
 	elif mode == "walk":
@@ -675,7 +682,7 @@ func hud(u: UI) -> void:
 		if fmod(u.t, 1.0) < 0.62: u.big(Vector2(a.x / 2.0, a.y * 0.76), "TAP TO START" if deck.mode != "none" else "PRESS ENTER", 1.0, Color.WHITE)
 		u.big(Vector2(a.x / 2.0, a.y - 10.0), "90 holes. One very small you.", 1.0, Color("cfe6ff")); return
 	if round and round.i >= 0 and round.state != "over":
-		var hh := world.holes[round.hole]; var s := "%d/%d" % [round.i + 1, round.order.size()] if round.order.size() > 1 else "Hole %d" % (hh.index + 1); var ps := round.players; var w := 74.0; var solo := ps.size() == 1; var h := 25.0 if solo else 15.0 + ps.size() * 11.0; var r := Rect2(a.x - w - 3.0, 3, w, h); u.rect(r, Color(0.08, 0.09, 0.17, 0.78)); u.text(r.position + Vector2(5, 10), s, Color("ffd23f")); var pt := "Par %d" % round.par; u.text(Vector2(r.end.x - 5.0 - u.width(pt), 13), pt, Color("cfd6e6"))
+		var hh := world.holes[round.hole]; var s := "%d/%d" % [round.i + 1, round.order.size()] if round.order.size() > 1 else "Hole %d" % (hh.index + 1); var ps := round.players; var w := 74.0; var solo := ps.size() == 1; var h := 25.0 if solo else 15.0 + ps.size() * 11.0; var r := Rect2(a.x - w - 3.0, 3 if deck.mode != "over" else 25, w, h); u.rect(r, Color(0.08, 0.09, 0.17, 0.78)); u.text(r.position + Vector2(5, 10), s, Color("ffd23f")); var pt := "Par %d" % round.par; u.text(Vector2(r.end.x - 5.0 - u.width(pt), 13), pt, Color("cfd6e6"))
 		for i in ps.size():
 			var p := ps[i]; var y := r.position.y + 21.0 + i * 11.0; if not solo: u.rect(Rect2(r.position.x + 5.0, y - 6.0, 5, 5), Scene.COLS[p.tag % 4])
 			u.text(Vector2(r.position.x + (13.0 if not solo else 5.0), y), u.fit(p.name.trim_prefix("The ") if not solo else "Shots", 44.0), Color.WHITE if p == my else Color("cfd6e6")); var n := str(p.strokes) if not p.away else "-"; u.text(Vector2(r.end.x - 6.0 - u.width(n), y), n, Color("8ff0a0") if p.fin else Color.WHITE)

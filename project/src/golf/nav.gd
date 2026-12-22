@@ -86,7 +86,10 @@ func _open(px: float, py: float, tx: int, ty: int) -> bool: # no wall between he
 ## A sensible direction to face from here: straight at the cup when that is open, else down the lane.
 func lead(px: float, py: float) -> float:
 	var here := dist(px, py); var v := hole.cup - Vector2(px, py)
-	if here < v.length() * 1.15 + 10.0: return v.angle()
+	if here < v.length() * 1.15 + 10.0:
+		var clear := true; var n := int(v.length() / 8.0)
+		for i in range(1, n): var q := Vector2(px, py) + v * (float(i) / n); if dist(q.x, q.y) > 9000.0: clear = false; break
+		if clear: return v.angle()
 	var best := -PI / 2.0; var bs := INF
 	for i in 24:
 		var a := TAU * i / 24.0; var s := 0.0

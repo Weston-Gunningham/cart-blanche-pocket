@@ -4,7 +4,10 @@ const INK := Color("1a1c2c")
 const PAPER := Color("fffdf0")
 var font: Font = load("res://art/font.fnt")
 var balls: Texture2D = load("res://art/balls.png")
-var area := Rect2(0, 0, 234, 300)
+var area := Rect2(0, 0, 234, 300) ## where menus go
+var whole := Rect2(0, 0, 234, 300) ## all of the picture
+var off := 0.0 ## how far in from the left the menus start, to clear the thumb buttons
+var home := Vector2.ZERO
 var stack: Array = []
 var sfx: Sfx
 var deck: Deck
@@ -27,7 +30,7 @@ func drop(p: Panel_) -> void: stack.erase(p)
 func clear() -> void: ## closes everything without answering
 	while not stack.is_empty(): stack[-1].finish(-1)
 func key(k: String) -> void: if busy(): stack[-1].key(k)
-func tap(p: Vector2) -> void: if busy(): stack[-1].tap(p)
+func tap(p: Vector2) -> void: if busy(): stack[-1].tap(p - Vector2(off, 0))
 func say(s: String, who := "") -> Variant: return await push(Panel_.Talk.new(s, who))
 func menu(items: Array, o := {}) -> int: var v = await push(Panel_.Menu.new(items, o)); return int(v) if v != null else -1
 func ask(s: String, items: Array = ["YES", "NO"], who := "") -> int: ## text stays while you choose
@@ -37,7 +40,7 @@ func ask(s: String, items: Array = ["YES", "NO"], who := "") -> int: ## text sta
 	var i := await menu(items, {"side": "low"}); k.finish(); return i
 func letters(title: String, most: int, word := "", code := false) -> String: var v = await push(Panel_.Letters.new(title, most, word, code)); return v if v is String else ""
 func wipe(open: bool, at := Vector2(-1, -1), secs := 0.4) -> void: ## a circle closing or opening
-	iris_at = at if at.x >= 0.0 else area.get_center(); var k := 0.0
+	iris_at = at if at.x >= 0.0 else whole.get_center(); var k := 0.0
 	while k < 1.0: k = minf(1.0, k + get_process_delta_time() / secs); iris = k if open else 1.0 - k; await get_tree().process_frame
 	if open: iris = -1.0
 # ---- drawing
@@ -51,9 +54,9 @@ func text(p: Vector2, s: String, c := INK, shade := Color(0, 0, 0, 0)) -> void:
 	if shade.a > 0.0: draw_string(font, p + Vector2(1, 1), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, shade)
 	draw_string(font, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, c)
 func big(p: Vector2, s: String, k: float, c: Color, edge := INK, thick := 1) -> void: ## centred, k times as large, outlined
-	var w := width(s) * k; var o := Vector2(floorf(p.x - w / 2.0), floorf(p.y)); draw_set_transform(o, 0.0, Vector2(k, k)); var e := float(thick) / k
+	var w := width(s) * k; var o := Vector2(floorf(p.x - w / 2.0), floorf(p.y)); draw_set_transform(o + home, 0.0, Vector2(k, k)); var e := float(thick) / k
 	for d in [Vector2(-e, 0), Vector2(e, 0), Vector2(0, -e), Vector2(0, e), Vector2(-e, -e), Vector2(e, -e), Vector2(-e, e), Vector2(e, e), Vector2(0, e * 2.0), Vector2(e, e * 2.0), Vector2(-e, e * 2.0)]: draw_string(font, d, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, edge)
-	draw_string(font, Vector2.ZERO, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, c); draw_set_transform(Vector2.ZERO)
+	draw_string(font, Vector2.ZERO, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, c); draw_set_transform(home)
 func outlined(p: Vector2, s: String, c := Color.WHITE) -> void:
 	for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(1, 1)]: text(p + d, s, INK)
 	text(p, s, c)
@@ -78,8 +81,10 @@ func _draw() -> void:
 	if hud.is_valid(): hud.call(self)
 	if not toast.is_empty():
 		var w := maxf(width(toast[0]), width(toast[2])) + 22.0; var y := minf(0.0, (toast[1] - 0.25) * 120.0); var r := Rect2(4, 4 + y, w, 30 if toast[2] != "" else 19); frame(r, Color("f8e8c0")); text(r.position + Vector2(10, 13), toast[0], Color("5b3a29")); if toast[2] != "": text(r.position + Vector2(10, 24), toast[2], Color("a06a3a"))
+	home = Vector2(off, 0); draw_set_transform(home)
 	for p in stack: p.draw()
-	if flash > 0.0: draw_rect(area, Color(1, 1, 1, flash))
+	home = Vector2.ZERO; draw_set_transform(home)
+	if flash > 0.0: draw_rect(whole, Color(1, 1, 1, flash))
 	if iris >= 0.0:
-		var m := area.size.length(); var r := iris * m * 0.62; var y := 0.0
-		while y < area.size.y: var d := y + 2.0 - iris_at.y; var w := floorf(sqrt(maxf(0.0, r * r - d * d)) / 4.0) * 4.0; draw_rect(Rect2(0, y, maxf(0.0, iris_at.x - w), 4), Color("0c0c16")); draw_rect(Rect2(iris_at.x + w, y, area.size.x, 4), Color("0c0c16")); y += 4.0
+		var m := whole.size.length(); var r := iris * m * 0.62; var y := 0.0
+		while y < whole.size.y: var d := y + 2.0 - iris_at.y; var w := floorf(sqrt(maxf(0.0, r * r - d * d)) / 4.0) * 4.0; draw_rect(Rect2(0, y, maxf(0.0, iris_at.x - w), 4), Color("0c0c16")); draw_rect(Rect2(iris_at.x + w, y, whole.size.x, 4), Color("0c0c16")); y += 4.0

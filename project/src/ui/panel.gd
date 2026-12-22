@@ -232,10 +232,10 @@ class Wild extends Panel_: ## a ball jumps out of the rough: stop the meter in t
 				if tries <= 0: phase = "fled"; msg = "It rolled away into the rough..."; ui.sfx.play("fall")
 				else: phase = "aim"; msg = ["Last try!", "So close! Try again."][tries - 1] if tries < 3 else ""; _aim(); speed *= 1.08
 	func draw() -> void:
-		var a := ui.area; var w := a.size.x; var h := ui.box().position.y - 2.0; var hy := floorf(h * 0.42); ui.rect(Rect2(0, 0, w, hy), Color(SKY[region])); ui.rect(Rect2(0, hy, w, a.size.y - hy), Color(LAND[region]))
-		for i in 6: ui.rect(Rect2(0, hy + 4 + i * i * 4, w, 1 + i), Color(LAND[region]).darkened(0.06))
+		var a := ui.area; var w := a.size.x; var h := ui.box().position.y - 2.0; var hy := floorf(h * 0.42); var o := ui.off; var W := ui.whole.size.x; ui.rect(Rect2(-o, 0, W, hy), Color(SKY[region])); ui.rect(Rect2(-o, hy, W, a.size.y - hy), Color(LAND[region]))
+		for i in 6: ui.rect(Rect2(-o, hy + 4 + i * i * 4, W, 1 + i), Color(LAND[region]).darkened(0.06))
 		var slide := maxf(0.0, 1.0 - stage / 0.6) if phase == "in" else 0.0; var c := Vector2(floorf(w * 0.7 + slide * w * 0.5), hy + 14.0); var me := Vector2(floorf(w * 0.26 - slide * w * 0.5), h - 34.0)
-		for i in 5: var n: String = ["meadow.tree", "meadow.tree", "snack.tree", "cove.tree", "dino.tree", "galaxy.tree"][region]; ui.prop(n, Vector2(floorf(w * (0.06 + i * 0.235)), hy + 3.0 + (i % 2) * 3.0), 1.0)
+		var nt := maxi(5, int(W / 52.0)); for i in nt: var n: String = ["meadow.tree", "meadow.tree", "snack.tree", "cove.tree", "dino.tree", "galaxy.tree"][region]; ui.prop(n, Vector2(floorf(W * (0.06 + i * 0.94 / (nt - 1))) - o, hy + 3.0 + (i % 2) * 3.0), 1.0)
 		ui.oval(c + Vector2(0, 14), 44, 12, Color(LAND[region]).darkened(0.22)); ui.oval(me, 46, 12, Color(LAND[region]).darkened(0.22))
 		var hop := absf(sin(ui.t * 5.0)) * (10.0 if phase != "caught" else 0.0); var s := 4.0; var f := int(ui.t * 6.0) % 4
 		if phase == "fled": c.x += stage * 220.0; hop = absf(sin(stage * 14.0)) * 20.0

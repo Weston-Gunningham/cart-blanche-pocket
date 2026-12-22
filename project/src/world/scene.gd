@@ -20,6 +20,7 @@ var aim := {} ## while putting
 var marks: Array = [] ## arrows over things: [pos, color]
 var hits := {} ## bumpers that were just hit
 var names_off := false
+var room := Rect2() ## the room you are in, if any
 var ghost := Vector2(-999, -999) ## things covering this point turn see-through
 var L: Array = []
 var font: Font
@@ -82,6 +83,8 @@ func _draw() -> void:
 	if not aim.is_empty(): _aim()
 	for m in marks:
 		var y: float = m[0].y - 6.0 - absf(sin(clock * 5.0)) * 4.0; draw_colored_polygon(PackedVector2Array([m[0] + Vector2(-6, y - m[0].y - 8), m[0] + Vector2(6, y - m[0].y - 8), m[0] + Vector2(0, y - m[0].y)]), INK); draw_colored_polygon(PackedVector2Array([m[0] + Vector2(-4, y - m[0].y - 7), m[0] + Vector2(4, y - m[0].y - 7), m[0] + Vector2(0, y - m[0].y - 2)]), m[1])
+	if room.size.x > 0.0: ## nothing but the room
+		var o := v.grow(60.0); var c := Color("0b0c14"); draw_rect(Rect2(o.position.x, o.position.y, o.size.x, maxf(0.0, room.position.y - o.position.y)), c); draw_rect(Rect2(o.position.x, room.end.y, o.size.x, maxf(0.0, o.end.y - room.end.y)), c); draw_rect(Rect2(o.position.x, o.position.y, maxf(0.0, room.position.x - o.position.x), o.size.y), c); draw_rect(Rect2(room.end.x, o.position.y, maxf(0.0, o.end.x - room.end.x), o.size.y), c)
 	for t in texts: label(Vector2(t[0], t[1]), t[3], t[4])
 func label(p: Vector2, s: String, c := Color.WHITE) -> void:
 	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x; var q := Vector2(floorf(p.x - w / 2.0), floorf(p.y))

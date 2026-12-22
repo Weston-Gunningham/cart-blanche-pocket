@@ -22,8 +22,8 @@ class Mirror extends Panel_: ## change your looks
 			"paint": return Look.PAINTN[l.paint]
 		return str(int(l[k]) + 1)
 	func draw() -> void:
-		var a := ui.area; var tall := a.size.y >= 236.0; var w := minf(a.size.x - 8.0, 226.0); var h := 12.0 + 9.0 * 15.0 + (78.0 if tall else 0.0); var x0 := floorf((a.size.x - w) / 2.0) + (44.0 if not tall else 0.0); var r := Rect2(x0, maxf(2.0, floorf((a.size.y - h) / 2.0)), w, h); ui.frame(r); hits = []
-		var st := Rect2(r.position + Vector2(6, 6), Vector2(w - 12.0, 72)) if tall else Rect2(r.position + Vector2(-92, 0), Vector2(90, h)); if not tall: ui.frame(st); st = st.grow(-5)
+		var a := ui.area; var tall := a.size.y >= 236.0; var pw := 72.0 if not tall else 0.0; var w := minf(a.size.x - 6.0 - pw, 226.0); var h := 12.0 + 9.0 * 15.0 + (78.0 if tall else 0.0); var x0 := floorf((a.size.x - w - pw) / 2.0) + pw; var sp := 0.58 if w > 165.0 else 0.49; var r := Rect2(x0, maxf(2.0, floorf((a.size.y - h) / 2.0)), w, h); ui.frame(r); hits = []
+		var st := Rect2(r.position + Vector2(6, 6), Vector2(w - 12.0, 72)) if tall else Rect2(r.position + Vector2(-pw, 0), Vector2(pw - 2.0, h)); if not tall: ui.frame(st); st = st.grow(-5)
 		ui.rect(st, Color("9adb6a")); for k in 5: ui.rect(Rect2(st.position + Vector2(0, st.size.y * (0.3 + k * 0.15)), Vector2(st.size.x, 2)), Color("86c95a"))
 		var base := Vector2(st.position.x + st.size.x * (0.3 if tall else 0.5), st.position.y + (66.0 if tall else 74.0)); var d := int(ui.t / 1.2) % 4; var f := int(ui.t * 5.0) % 2; ui.oval(base, 15, 5, Color(0, 0, 0, 0.25)); var t := Look.people(l); var fr = [0, 4, 2, 4][d] + f; var rr := Rect2(base.x - 24.0, base.y - 68.0, 48, 72)
 		if d == 1: rr = Rect2(rr.position, Vector2(-48, 72))
@@ -33,7 +33,7 @@ class Mirror extends Panel_: ## change your looks
 			hits.append([Rect2(r.position.x, y, w * 0.55, 15), [i, 0]]); hits.append([Rect2(r.position.x + w * 0.55, y, w * 0.15, 15), [i, -1]]); hits.append([Rect2(r.position.x + w * 0.7, y, w * 0.3, 15), [i, 1]])
 			if i == at: ui.text(Vector2(r.position.x + 8.0, y + 11.0), "\u25b6", Color("e2443b"))
 			if i == 8: ui.text(Vector2(r.position.x + 18.0, y + 11.0), "DONE", Color("2a6aa8")); break
-			ui.text(Vector2(r.position.x + 18.0, y + 11.0), ROWS[i][0]); var s := word(ROWS[i][1]); var col := Color("5b3a29"); ui.text(Vector2(r.position.x + w * 0.58, y + 11.0), "<", Color("9aa0b4") if i != at else Color("e2443b")); ui.text(Vector2(r.end.x - 14.0, y + 11.0), ">", Color("9aa0b4") if i != at else Color("e2443b")); ui.text(Vector2(r.position.x + w * 0.79 - ui.width(s) / 2.0, y + 11.0), s, col); y += 15.0
+			ui.text(Vector2(r.position.x + 18.0, y + 11.0), ROWS[i][0]); var s := word(ROWS[i][1]); var col := Color("5b3a29"); ui.text(Vector2(r.position.x + w * sp, y + 11.0), "<", Color("9aa0b4") if i != at else Color("e2443b")); ui.text(Vector2(r.end.x - 14.0, y + 11.0), ">", Color("9aa0b4") if i != at else Color("e2443b")); ui.text(Vector2(floorf((r.position.x + w * sp + 6.0 + r.end.x - 14.0) / 2.0) - ui.width(s) / 2.0, y + 11.0), s, col); y += 15.0
 	func turn(v: int) -> void: var k: String = ROWS[at][1]; var o := opts(k); l[k] = int(o[posmod(o.find(l[k]) + v, o.size())]); ui.sfx.play("move")
 	func key(k: String) -> void:
 		k = k.trim_prefix("~")

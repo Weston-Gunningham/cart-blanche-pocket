@@ -17,6 +17,7 @@ var touch := {} ## finger -> [what, start, now, far]
 var dirs: Array[String] = [] ## most recent last
 var rep := 0.0
 var used_touch := false
+var quiet := false ## a menu is open, so MAP and MENU step aside when they float
 var hint := {} ## words under A and B
 func layout(s: Vector2) -> Rect2: ## returns what is left for the picture
 	size = s; var portrait := s.y > s.x * 1.15; held.clear(); dirs.clear(); touch.clear()
@@ -40,6 +41,7 @@ func _process(dt: float) -> void:
 func _what(p: Vector2) -> String:
 	if mode == "none": return "world"
 	for k in btn:
+		if quiet and mode == "over" and (k == "menu" or k == "map"): continue
 		if p.distance_to(btn[k][0]) < btn[k][1] + (9.0 if k == "A" or k == "B" else 5.0): return k
 	if p.distance_to(pad) < 60.0: return "pad"
 	return "world" if deck.size.y == 0.0 or p.y < deck.position.y else "none"
@@ -101,6 +103,7 @@ func _draw() -> void:
 		else: draw_rect(Rect2(c - Vector2(12, 12), Vector2(24, 2)) if i != 2 else Rect2(c + Vector2(-12, -12), Vector2(0, 0)), Color(0.45, 0.47, 0.62, al))
 		draw_colored_polygon(PackedVector2Array([c + u * 6.0, c + w * 5.0 - u * 3.0, c - w * 5.0 - u * 3.0]), Color(0.8, 0.8, 0.9, al))
 	for k in btn:
+		if quiet and mode == "over" and (k == "menu" or k == "map"): continue
 		var c: Vector2 = btn[k][0].round(); var r: float = btn[k][1]; var on := held.has(k)
 		if k == "A" or k == "B":
 			_disc(c, r + 2.0, ink); _disc(c + Vector2(0, 0), r, Color(0.48, 0.1, 0.24, al)); _disc(c + Vector2(0, 0 if on else -2), r - 1.0, Color(0.8, 0.22, 0.42, al)); draw_string(f, c + Vector2(-2, 4 if on else 2), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color.WHITE)
