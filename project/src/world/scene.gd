@@ -50,7 +50,31 @@ func spr(n: String, base: Vector2, m := Color.WHITE, dy := 0.0) -> void: ## stan
 	var r: Rect2 = part[n]; draw_texture_rect_region(props, Rect2(floorf(base.x - r.size.x / 2.0), floorf(base.y - r.size.y + 2.0 + dy), r.size.x, r.size.y), r, m)
 func mid(n: String, c: Vector2, m := Color.WHITE) -> void: var r: Rect2 = part[n]; draw_texture_rect_region(props, Rect2((c - r.size / 2.0).floor(), r.size), r, m)
 func tile(i: int, at: Vector2) -> void: draw_texture_rect_region(tiles, Rect2(at, Vector2(16, 16)), Rect2((i % 32) * 16, i / 32 * 16, 16, 16))
-func shade(p: Vector2, w: float, h: float, a := 0.3) -> void: draw_set_transform(p.round(), 0.0, Vector2(1.0, h / w)); draw_circle(Vector2.ZERO, w, Color(0.06, 0.06, 0.18, a)); draw_set_transform(Vector2.ZERO)
+# ---- circles are small stamps, made once and kept: fresh curves every frame are slow on phones
+static var stamps := {}
+static func _stamp(w: int, h: int) -> Texture2D: ## a filled oval
+	var k := w * 1000 + h
+	if stamps.has(k): return stamps[k]
+	var im := Image.create_empty(w * 2 + 1, h * 2 + 1, false, Image.FORMAT_LA8)
+	for y in range(-h, h + 1): var x := int(round(w * sqrt(maxf(0.0, 1.0 - pow(y / (h + 0.35), 2.0))))); im.fill_rect(Rect2i(w - x, y + h, x * 2 + 1, 1), Color.WHITE)
+	stamps[k] = ImageTexture.create_from_image(im); return stamps[k]
+static func _hoop(r: int, w: int, span: int) -> Texture2D: ## part of a ring, starting at the right and going clockwise; span is in 48ths
+	var k := -(r * 100000 + w * 1000 + span)
+	if stamps.has(k): return stamps[k]
+	var c := r + w; var im := Image.create_empty(c * 2 + 1, c * 2 + 1, false, Image.FORMAT_LA8); var n := maxi(8, int(TAU * span / 48.0 * (r + w) * 1.6))
+	for i in n: var u := Vector2.from_angle(TAU * span / 48.0 * i / n); for j in w * 2 - 1: var p := u * (r - (w - 1) * 0.5 + j * 0.5); im.set_pixel(c + roundi(p.x), c + roundi(p.y), Color.WHITE)
+	stamps[k] = ImageTexture.create_from_image(im); return stamps[k]
+func disc(p: Vector2, r: float, c: Color) -> void: var n := clampi(roundi(r), 1, 200); draw_texture(_stamp(n, n), (p - Vector2(n, n)).floor(), c)
+func hoop(p: Vector2, r: float, from: float, to: float, c: Color, w := 1.0) -> void:
+	var n := clampi(roundi(r), 1, 200); var iw := maxi(1, int(w)); var span := clampi(roundi((to - from) / TAU * 48.0), 1, 48); var q := float(n + iw)
+	if span == 48: draw_texture(_hoop(n, iw, 48), (p - Vector2(q, q)).floor(), c)
+	else: draw_set_transform(p.floor() + Vector2(0.5, 0.5), snappedf(from, PI / 16.0)); draw_texture(_hoop(n, iw, span), Vector2(-q - 0.5, -q - 0.5), c); draw_set_transform(Vector2.ZERO)
+func shade(p: Vector2, w: float, h: float, a := 0.3) -> void: var x := maxi(1, roundi(w)); var y := maxi(1, roundi(h)); draw_texture(_stamp(x, y), (p - Vector2(x, y)).round(), Color(0.06, 0.06, 0.18, a))
+var worn := {} ## walker -> [when, person picture, cart picture]
+func _worn(w: Walker, i: int) -> Texture2D:
+	var e: Array = worn.get(w, [])
+	if e.is_empty() or absf(clock - e[0]) > 0.5: e = [clock, Look.people(w.look), Look.cart(w.look)]; worn[w] = e; if worn.size() > 60: worn.clear()
+	return e[i]
 func _draw() -> void:
 	if world == null: return
 	L = []; var v := view.grow(8.0)
@@ -102,11 +126,11 @@ func _walker(w: Walker) -> void:
 	var rough := w.p >= 1.0 or w.p > 0.5; var ground: int = world.walk[w.tile.y * world.w + w.tile.x] if rough and w.free_pos == null and world.hole_ix(w.tile.x, w.tile.y) < 0 else 0
 	if w.poof > 0.0: _poof(p, w.poof)
 	if w.riding and w.free_pos == null:
-		shade(p + Vector2(0, -1), 14.0, 4.0); var d := 0 if w.dir == 2 else (1 if w.dir == 0 else 2); var f := int(clock * (6.0 + w.gear * 5.0)) % 2 if w.p < 1.0 else 0; var t := Look.cart(w.look); var r := Rect2(floorf(p.x - 16.0), floorf(p.y - 40.0 - up - spin_y), 32, 42); var s := Rect2((d * 2 + f) * 32, 0, 32, 42)
+		shade(p + Vector2(0, -1), 14.0, 4.0); var d := 0 if w.dir == 2 else (1 if w.dir == 0 else 2); var f := int(clock * (6.0 + w.gear * 5.0)) % 2 if w.p < 1.0 else 0; var t := _worn(w, 2); var r := Rect2(floorf(p.x - 16.0), floorf(p.y - 40.0 - up - spin_y), 32, 42); var s := Rect2((d * 2 + f) * 32, 0, 32, 42)
 		if w.dir == 1: r = Rect2(r.position, Vector2(-32, 42))
 		draw_texture_rect_region(t, r, s)
 	else:
-		shade(p + Vector2(0, -1), 6.0, 2.6); var t := Look.people(w.look); var d := 0 if w.dir == 2 else (1 if w.dir == 0 else 2); var stepping := w.p < 1.0 and w.hop == 0.0 and w.p > 0.2 and w.p < 0.75; var f := d * 2 + (1 if stepping or w.hop > 0.0 and w.p < 1.0 else 0)
+		shade(p + Vector2(0, -1), 6.0, 2.6); var t := _worn(w, 1); var d := 0 if w.dir == 2 else (1 if w.dir == 0 else 2); var stepping := w.p < 1.0 and w.hop == 0.0 and w.p > 0.2 and w.p < 0.75; var f := d * 2 + (1 if stepping or w.hop > 0.0 and w.p < 1.0 else 0)
 		if w.pose >= 0: f = 6 + d
 		var r := Rect2(floorf(p.x - 8.0), floorf(p.y - 23.0 - up - spin_y), 16, 24); var flip := w.dir == 1 or (d < 2 and w.foot == 1 and w.p < 1.0)
 		if w.flat > 0.0: r = Rect2(p.x - 13.0, p.y - 7.0, 26, 8); flip = false; f = 0
@@ -118,7 +142,7 @@ func _walker(w: Walker) -> void:
 	if w.name != "" and w != me and w.spin <= 0.0 and not (names_off and w.pose >= 0): label(p + Vector2(0, -44.0 if w.riding else -27.0) - Vector2(0, up + (12.0 if w.mood_t > 0.0 else 0.0)), w.name)
 func _poof(p: Vector2, t: float) -> void:
 	var k := 1.0 - t / 0.35
-	for i in 6: var a := TAU * i / 6.0 + 0.4; var q := p + Vector2(cos(a) * 14.0 * k, sin(a) * 8.0 * k - 8.0); draw_circle(q, 6.0 * (1.0 - k) + 1.0, INK); draw_circle(q, 5.0 * (1.0 - k) + 0.5, Color.WHITE)
+	for i in 6: var a := TAU * i / 6.0 + 0.4; var q := p + Vector2(cos(a) * 14.0 * k, sin(a) * 8.0 * k - 8.0); disc(q, 6.0 * (1.0 - k) + 1.0, INK); disc(q, 5.0 * (1.0 - k) + 0.5, Color.WHITE)
 func _mood(p: Vector2, m: String, t: float) -> void:
 	var q := p + Vector2(-6, -10.0 + (2.0 if fmod(t, 0.3) < 0.15 else 0.0) if m == "!" else -10.0); draw_rect(Rect2(q, Vector2(13, 12)), INK); draw_rect(Rect2(q + Vector2(1, 1), Vector2(11, 10)), Color("fffdf0")); draw_rect(Rect2(q + Vector2(5, 12), Vector2(3, 2)), INK); draw_rect(Rect2(q + Vector2(6, 11), Vector2(1, 2)), Color("fffdf0"))
 	var c: Color = {"!": Color("e2443b"), "\u2665": Color("e8508a"), "?": Color("2a6aa8"), "\u2605": Color("d99a1c")}.get(m, INK); draw_string(font, q + Vector2(floorf((13.0 - font.get_string_size(m, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x) / 2.0) + 1.0, 9), m, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, c)
@@ -132,7 +156,7 @@ func _ball(g) -> void:
 	var z := b.z; var q := p
 	if b.st == Ball.HELD and b.how == "loop": var k := 1.0 - b.hold / b.hold_t; q = Vector2(world.pos[g.hole]) * 16.0 + Vector2(b.hx, b.hy) + Vector2(sin(k * TAU) * 14.0, 0); z = 24.0 - cos(k * TAU) * 22.0
 	shade(p + Vector2(0, 3), 5.0, 2.6, 0.35); var f := int(g.roll / 5.0) % 4; draw_texture_rect_region(balls, Rect2(floorf(q.x - 6.0), floorf(q.y - 7.0 - z), 12, 12), Rect2(f * 12, int(g.look.ball) * 12, 12, 12))
-	if g.tag >= 0 and b.st == Ball.REST: draw_arc(p + Vector2(0, 1), 8.0 + sin(clock * 4.0) * 0.8, 0, TAU, 20, COLS[g.tag], 1.0)
+	if g.tag >= 0 and b.st == Ball.REST: hoop(p + Vector2(0, 1), 8.0 + sin(clock * 4.0) * 0.8, 0, TAU, COLS[g.tag], 1.0)
 func _aim() -> void:
 	var b: Vector2 = aim.pos; var u := Vector2(cos(aim.ang), sin(aim.ang)); var n := 4 + int(aim.pow * 7.0); var o := fmod(clock * 14.0, 8.0)
 	for i in n: var q := b + u * (11.0 + i * 8.0 + o); var s := 2.0 if i < n - 1 else 3.0; draw_rect(Rect2((q - Vector2(s, s) / 2.0 - Vector2.ONE).floor(), Vector2(s + 2, s + 2)), Color(INK, 0.8)); draw_rect(Rect2((q - Vector2(s, s) / 2.0).floor(), Vector2(s, s)), Color.WHITE.lerp(Color("ff5040"), aim.pow))
@@ -145,10 +169,10 @@ func _hole(i: int, hh: Hole, o: Vector2) -> void:
 		match ob.kind:
 			"bowl", "crater", "swirl": _rings(ob, a, t)
 			"mag":
-				for k in 3: var r := ob.r * fposmod((k + (t if ob.f < 0.0 else -t) * 0.6) / 3.0, 1.0); draw_arc(a, r, 0, TAU, 28, Color(PORTAL[1] if ob.f < 0.0 else PORTAL[3], 0.5 * (1.0 - r / ob.r)), 1.0)
+				for k in 3: var r := ob.r * fposmod((k + (t if ob.f < 0.0 else -t) * 0.6) / 3.0, 1.0); hoop(a, r, 0, TAU, Color(PORTAL[1] if ob.f < 0.0 else PORTAL[3], 0.5 * (1.0 - r / ob.r)), 1.0)
 				if ob.skin == "hole":
-					for k in 5: draw_arc(a, 12.0 - k * 2.0, -t * (3.0 + k) + k, -t * (3.0 + k) + k + 4.4, 12, PORTAL[3].lerp(PORTAL[1], k / 5.0), 2.0)
-					draw_circle(a, 5.0, Color("0a0618"))
+					for k in 5: hoop(a, 12.0 - k * 2.0, -t * (3.0 + k) + k, -t * (3.0 + k) + k + 4.4, PORTAL[3].lerp(PORTAL[1], k / 5.0), 2.0)
+					disc(a, 5.0, Color("0a0618"))
 				else: L.append([a.y + 14.0, 4, spr.bind(ob.skin, a + Vector2(0, 14))])
 			"wind":
 				var r := ob.rect; var live := ob.live(t); var d := Vector2(Hole.DX[ob.dir], Hole.DY[ob.dir])
@@ -159,7 +183,7 @@ func _hole(i: int, hh: Hole, o: Vector2) -> void:
 				if absf(q) > 0.25: var ctr := r.get_center(); var u := Vector2(signf(q), 0) if ob.ax == 0 else Vector2(0, signf(q)); var w := Vector2(-u.y, u.x); draw_colored_polygon(PackedVector2Array([ctr + u * 7.0, ctr + w * 5.0 - u * 2.0, ctr - w * 5.0 - u * 2.0]), Color(1, 1, 1, 0.7 * absf(q)))
 			"pipe":
 				mid("p." + ob.skin, a); mid("p." + ob.skin, o + ob.b)
-				if ob.skin == "whirl": for k in 3: draw_arc(a, 5.0 + k * 3.0, t * 5.0 + k, t * 5.0 + k + 2.4, 8, Color.WHITE, 1.0)
+				if ob.skin == "whirl": for k in 3: hoop(a, 5.0 + k * 3.0, t * 5.0 + k, t * 5.0 + k + 2.4, Color.WHITE, 1.0)
 			"portal": _portal(a, PORTAL[ob.col], t); _portal(o + ob.b, PORTAL[ob.col], -t)
 			"cannon": _target(o + ob.b, t); L.append([a.y + 8.0, 4, spr.bind("cannon", a + Vector2(0, 11))])
 			"gey": _gey(ob, a, o, t)
@@ -195,33 +219,33 @@ func _rings(ob: HObj, a: Vector2, t: float) -> void:
 	var dark := Color(0.05, 0.04, 0.2, 0.12)
 	match ob.kind:
 		"bowl":
-			for k in 4: draw_circle(a, ob.r * (1.0 - k * 0.22), dark)
-			draw_arc(a, ob.r, 0, TAU, 40, Color(1, 1, 1, 0.25), 1.0)
+			for k in 4: disc(a, ob.r * (1.0 - k * 0.22), dark)
+			hoop(a, ob.r, 0, TAU, Color(1, 1, 1, 0.25), 1.0)
 			if ob.skin == "foot":
-				for k in 3: draw_circle(a + Vector2((k - 1) * 12.0, -ob.r * 0.8), 6.0, dark)
+				for k in 3: disc(a + Vector2((k - 1) * 12.0, -ob.r * 0.8), 6.0, dark)
 		"crater":
 			var hot := ob.skin == "volcano"
-			for k in 4: draw_circle(a, ob.r * (1.0 - k * 0.17), Color(1, 0.55 if hot else 1.0, 0.3 if hot else 0.8, 0.13))
-			draw_circle(a, ob.r0, Color(0.05, 0.04, 0.2, 0.3)); draw_circle(a, ob.r0 * 0.6, dark); draw_arc(a, ob.r0, 0, TAU, 30, Color(1, 1, 0.8, 0.5), 1.0)
+			for k in 4: disc(a, ob.r * (1.0 - k * 0.17), Color(1, 0.55 if hot else 1.0, 0.3 if hot else 0.8, 0.13))
+			disc(a, ob.r0, Color(0.05, 0.04, 0.2, 0.3)); disc(a, ob.r0 * 0.6, dark); hoop(a, ob.r0, 0, TAU, Color(1, 1, 0.8, 0.5), 1.0)
 		"swirl":
-			for k in 5: var r := ob.r * (0.3 + k * 0.17); var s := t * 2.2 + k * 1.1; draw_arc(a, r, s, s + 1.7, 14, Color(1, 1, 1, 0.4), 1.0); draw_arc(a, r, s + PI, s + PI + 1.7, 14, Color(1, 1, 1, 0.4), 1.0)
-			if ob.inn > 0.0: for k in 3: draw_circle(a, ob.r * (1.0 - k * 0.3), dark)
+			for k in 5: var r := ob.r * (0.3 + k * 0.17); var s := t * 2.2 + k * 1.1; hoop(a, r, s, s + 1.7, Color(1, 1, 1, 0.4), 1.0); hoop(a, r, s + PI, s + PI + 1.7, Color(1, 1, 1, 0.4), 1.0)
+			if ob.inn > 0.0: for k in 3: disc(a, ob.r * (1.0 - k * 0.3), dark)
 func _portal(p: Vector2, c: Color, t: float) -> void:
-	shade(p, 11.0, 9.0, 0.6); draw_circle(p, 8.0, Color("120a28"))
-	for k in 4: var s := t * (4.0 + k) + k * 1.7; draw_arc(p, 9.0 - k * 2.0, s, s + 3.6, 12, c.lerp(Color.WHITE, k * 0.2), 2.0)
+	shade(p, 11.0, 9.0, 0.6); disc(p, 8.0, Color("120a28"))
+	for k in 4: var s := t * (4.0 + k) + k * 1.7; hoop(p, 9.0 - k * 2.0, s, s + 3.6, c.lerp(Color.WHITE, k * 0.2), 2.0)
 func _target(p: Vector2, t: float) -> void:
-	for k in 2: draw_arc(p, 6.0 + k * 5.0 + sin(t * 4.0) * 1.0, 0, TAU, 20, Color(1, 1, 1, 0.55 - k * 0.2), 1.0)
+	for k in 2: hoop(p, 6.0 + k * 5.0 + sin(t * 4.0) * 1.0, 0, TAU, Color(1, 1, 1, 0.55 - k * 0.2), 1.0)
 	draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color("e2443b"))
 func _gey(ob: HObj, a: Vector2, o: Vector2, t: float) -> void:
 	var live := ob.live(t); var k := HObj.frac(t / ob.per + ob.ph)
 	if ob.has_b: _target(o + ob.b, t)
 	if ob.skin == "ufo":
 		if live: draw_colored_polygon(PackedVector2Array([a + Vector2(-9, -44), a + Vector2(9, -44), a + Vector2(ob.r, 4), a + Vector2(-ob.r, 4)]), Color(0.5, 1, 0.8, 0.35 + 0.15 * sin(t * 20.0)))
-		shade(a, ob.r, 9.0, 0.3 if live else 0.15); draw_arc(a, ob.r, 0, TAU, 24, Color(0.5, 1, 0.8, 0.5), 1.0); L.append([a.y + 60.0, 4, mid.bind("saucer", a + Vector2(sin(t * 2.0) * 2.0, -58.0 + sin(t * 3.0) * 2.0))]); return
+		shade(a, ob.r, 9.0, 0.3 if live else 0.15); hoop(a, ob.r, 0, TAU, Color(0.5, 1, 0.8, 0.5), 1.0); L.append([a.y + 60.0, 4, mid.bind("saucer", a + Vector2(sin(t * 2.0) * 2.0, -58.0 + sin(t * 3.0) * 2.0))]); return
 	mid("vent" if ob.skin == "steam" else "popper", a)
 	if live:
 		var s := minf(1.0, k * ob.per / 0.15) * minf(1.0, (ob.on - k) * ob.per / 0.2); var n := "jet" if ob.skin == "steam" else "popcorn"; var r: Rect2 = part[n]; var hh := r.size.y * s; L.append([a.y + 8.0, 4, func(): draw_texture_rect_region(props, Rect2(floorf(a.x - r.size.x / 2.0) + (int(t * 20.0) % 2), a.y - hh + 2.0, r.size.x, hh), r)])
-	elif k > 1.0 - 0.45 / ob.per: draw_circle(a + Vector2(sin(t * 50.0) * 2.0, -4), 3.0, Color(1, 1, 1, 0.7))
+	elif k > 1.0 - 0.45 / ob.per: disc(a + Vector2(sin(t * 50.0) * 2.0, -4), 3.0, Color(1, 1, 1, 0.7))
 func _gate(ob: HObj, o: Vector2, t: float) -> void:
 	var r := Rect2(o + ob.rect.position, ob.rect.size); var up := ob.lift(t)
 	if ob.skin == "laser":
@@ -244,12 +268,12 @@ func _mill(ob: HObj, a: Vector2, t: float) -> void:
 	spr("mill", base, Color(1, 1, 1, al)); mid("sail%d" % (int(k * 4.0 + 0.5) % 4), base + Vector2(0, -44), Color(1, 1, 1, maxf(al, 0.55)))
 func _spin(ob: HObj, a: Vector2, t: float) -> void:
 	var th := ob.angle(t); var c: Array = {"vane": ["8a5a2b", "e0ab6a"], "cutter": ["7d859c", "eef0f8"], "wheel": ["8a5a2b", "d9a05b"], "tail": ["3a6f26", "8fd05a"], "laserbar": ["d83fc0", "ffd0f4"]}.get(ob.skin, ["7d859c", "eef0f8"]); var dark := Color(c[0]); var lite := Color(c[1])
-	if ob.skin == "wheel": draw_arc(a, ob.r - 3.0, 0, TAU, 48, INK, 7.0); draw_arc(a, ob.r - 3.0, 0, TAU, 48, Color("c98a4a"), 5.0)
+	if ob.skin == "wheel": hoop(a, ob.r - 3.0, 0, TAU, INK, 7.0); hoop(a, ob.r - 3.0, 0, TAU, Color("c98a4a"), 5.0)
 	for i in ob.arms:
 		var u := Vector2.from_angle(th + TAU * i / ob.arms); var e := a + u * ob.r; draw_line(a + Vector2(0, 4), e + Vector2(0, 4), Color(0.05, 0.04, 0.2, 0.3), 6.0)
 		if ob.skin == "tail":
-			for k in 9: var f := k / 8.0; draw_circle(a + u * ob.r * f, 7.0 - f * 4.0, INK)
-			for k in 9: var f := k / 8.0; draw_circle(a + u * ob.r * f, 6.0 - f * 4.0, lite if k % 2 == 0 else Color("5a9c3a"))
+			for k in 9: var f := k / 8.0; disc(a + u * ob.r * f, 7.0 - f * 4.0, INK)
+			for k in 9: var f := k / 8.0; disc(a + u * ob.r * f, 6.0 - f * 4.0, lite if k % 2 == 0 else Color("5a9c3a"))
 			continue
-		draw_line(a, e, INK, 7.0); draw_line(a, e, dark, 5.0); draw_line(a, e, lite, 2.0); draw_circle(e, 4.0, INK); draw_circle(e, 3.0, lite)
-	draw_circle(a, ob.hub + 1.0, INK); draw_circle(a, ob.hub, dark); draw_circle(a - Vector2(1, 1), ob.hub * 0.6, lite)
+		draw_line(a, e, INK, 7.0); draw_line(a, e, dark, 5.0); draw_line(a, e, lite, 2.0); disc(e, 4.0, INK); disc(e, 3.0, lite)
+	disc(a, ob.hub + 1.0, INK); disc(a, ob.hub, dark); disc(a - Vector2(1, 1), ob.hub * 0.6, lite)

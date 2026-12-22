@@ -735,6 +735,7 @@ func _auto(dt: float) -> void:
 
 # ---- for testing on this computer only: window.pocket("me.tile")
 var _js
+func perf() -> String: return "%.2f %d %d" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, int(Performance.get_monitor(Performance.TIME_FPS)), int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))]
 func _dev() -> void:
 	if not OS.has_feature("web") or not str(JavaScriptBridge.eval("location.hostname", true)) in ["localhost", "127.0.0.1"]: return
 	_js = JavaScriptBridge.create_callback(func(a): var e := Expression.new(); var out := "parse: " + e.get_error_text() if e.parse(str(a[0]), ["S", "V"]) != OK else str(e.execute([Save.d, Vector2i.ZERO], self)); JavaScriptBridge.get_interface("window").pocket_out = out)
