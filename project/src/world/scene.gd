@@ -145,8 +145,11 @@ func _walker(w: Walker) -> void:
 	if w.spin > 0.0 and spin_y > 170.0: return
 	if w.poof > 0.0: _poof(p, w.poof)
 	up = snappedf(up + spin_y, 1.0 / px)
+	var crew: Array = [w]; var top := 27.0
 	if w.riding and w.free_pos == null:
-		shade(p + Vector2(0, -3), 14.0, 6.0); var f := int(clock * (6.0 + w.rush * 0.05)) % 2 if w.rolling or w.p < 1.0 else 0; draw_texture_rect_region(Look.cart(w.look, Look.side(w.head)), Rect2(p.x - 20.0, p.y - 43.0 - up, 40, 50), Rect2(f * 40, 0, 40, 50))
+		for m: Walker in w.mates: if m.seated: crew.append(m)
+		var n2 := mini(crew.size() - 1, 1); var z := Vector2(Look.CELL[n2]); var b := Vector2(Look.BASE[n2]); top = [0.0, 50.0, 54.0, 74.0, 76.0][mini(crew.size(), 4)]; shade(p + Vector2(0, -3), 14.0 + n2 * 2.0, 6.0 + n2); var f := int(clock * (6.0 + w.rush * 0.05)) % 2 if w.rolling or w.p < 1.0 else 0; draw_texture_rect_region(Look.cart(w.look, Look.side(w.head), crew[1].look if n2 > 0 else {}), Rect2(p - b - Vector2(0, 3.0 + up), z), Rect2(Vector2(f * z.x, 0), z))
+		if crew.size() > 2: _roof(crew.slice(2), p - Vector2(0, 40.0 + up + f), Look.side(w.head) * PI / 8)
 	else:
 		shade(p + Vector2(0, -1), 6.0, 2.6); var t := _worn(w); var d := 0 if w.dir == 2 else (1 if w.dir == 0 else 2); var k := fmod(w.gait, 1.0); var f := d * 2 + (1 if air or w.rolling and k > 0.2 and k < 0.75 else 0)
 		if w.pose >= 0: f = 6 + d
@@ -158,8 +161,14 @@ func _walker(w: Walker) -> void:
 		elif up < 1.0: ## tall grass hides the feet
 			var ty := floori((p.y - 2.0) / 16.0); var x0 := floori((p.x - 5.0) / 16.0); var x1 := floori((p.x + 5.0) / 16.0)
 			for tx in range(x0, x1 + 1): if world.walk[clampi(ty * world.w + tx, 0, world.walk.size() - 1)] == 3 and world.hole_ix(tx, ty) < 0: tile(int(world.info.tiles.rough[maxi(0, world.region(tx, ty) - 1)]), Vector2(tx, ty) * 16.0)
-	if w.mood_t > 0.0: _mood(p + Vector2(0, -50.0 if w.riding else -28.0) - Vector2(0, up), w.mood, w.mood_t)
-	if w.name != "" and w != me and w.spin <= 0.0 and not (names_off and w.pose >= 0): label(p + Vector2(0, -50.0 if w.riding else -27.0) - Vector2(0, up + (12.0 if w.mood_t > 0.0 else 0.0)), w.name)
+	var moods := crew.filter(func(m): return m.mood_t > 0.0); var n := ", ".join(crew.filter(func(m): return m != me and m.name != "").map(func(m): return m.name))
+	for i in moods.size(): _mood(p + Vector2((i - (moods.size() - 1) * 0.5) * 15.0, -top - up), moods[i].mood, moods[i].mood_t)
+	if n != "" and w.spin <= 0.0 and not (names_off and w.pose >= 0): label(p - Vector2(0, top + up + (12.0 if not moods.is_empty() else 0.0)), n)
+func _roof(who: Array, o: Vector2, a: float) -> void: ## when the seats are full, sit on top
+	var c := cos(a); var s := sin(a); var d := 2 if absf(s) < 0.5 else (0 if s > 0.0 else 1); var L2: Array = []
+	for i in who.size(): var q: Vector2 = Vector2(-3, 0) if who.size() == 1 else [Vector2(1, -6), Vector2(-7, 6)][i % 2]; L2.append([(q.x * s + q.y * c) * 0.45, q.x * c - q.y * s, who[i]])
+	L2.sort_custom(func(x, y): return x[0] < y[0])
+	for e in L2: var r := Rect2(roundf(o.x + e[1]) - 8.0, o.y + roundf(e[0]) - 21.0, -16 if d == 2 and c > 0.0 else 16, 21); draw_texture_rect_region(_worn(e[2]), r, Rect2(d * 32, 0, 16, 21))
 func _poof(p: Vector2, t: float) -> void:
 	var k := 1.0 - t / 0.35
 	for i in 6: var a := TAU * i / 6.0 + 0.4; var q := p + Vector2(cos(a) * 14.0 * k, sin(a) * 8.0 * k - 8.0); disc(q, 6.0 * (1.0 - k) + 1.0, INK); disc(q, 5.0 * (1.0 - k) + 0.5, Color.WHITE)

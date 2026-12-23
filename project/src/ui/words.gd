@@ -11,7 +11,7 @@ const LOST := ["Ha! Come back when your putter wakes up.", "Four hundred and one
 const TIED := ["A tie! Let's call it a draw and both brag."]
 const AFTER := ["You are the one who beat me on %s. I tell everyone about it.", "Still thinking about your putt on %s."]
 const TALK := [
-	["The town fountain is a real golf ball. It is just very big. Or we are very small.", "Shiny parcels are hidden all over the park. Seventy of them!", "The Link Club is where friends meet. Bring a four-letter code.", "Hop off a ledge and you land on your feet. You can't climb back up, though."],
+	["The town fountain is a real golf ball. It is just very big. Or we are very small.", "Shiny parcels are hidden all over the park. Seventy of them!", "The Link Club is where friends meet. Bring a four-letter code.", "Four fit in one cart. Two of them on the roof.", "Hop off a ledge and you land on your feet. You can't climb back up, though."],
 	["That windmill opens once per turn. Count it out loud. It helps.", "Gnomes don't blink. I checked for an hour.", "Rustling in tall rough? Wild balls live there!", "Walk right up to your ball and you will take your stance. No button needed."],
 	["Ketchup is slow. Jelly is bouncy. That is my whole golf theory.", "I only came for the donuts.", "Don't stand still on the sushi belt unless you like surprises.", "The Pizza Cutter hole taught me fear."],
 	["The cannon is safe. Mostly. Climb in and see!", "Waves go out, tickets go in. That's the shore for you.", "Sandy lies need a harder swing.", "They say a pearl rolls around in the rough here."],

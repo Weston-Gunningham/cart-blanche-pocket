@@ -11,7 +11,7 @@ const HAIRN := ["None", "Short", "Long", "Curly", "Ponytail", "Bun"]
 const HATN := ["No hat", "Cap", "Visor", "Bucket hat", "Propeller hat", "Cowboy hat", "Crown", "Dino hood", "Party hat"]
 const BALLN := ["Plain Jane", "Lemon Drop", "Beach Ball", "Eight Ball", "Ladybug", "Melon", "Jawbreaker", "Meatball", "Sprinkle", "Pearl", "Puffer", "Cannonball", "Dino Egg", "Molten", "Fossil", "Amber", "Moonrock", "Neon", "Disco", "Black Hole", "Planet", "Eyeball", "Golden", "Rainbow"]
 static var _people: Image
-static var _carts: Image
+static var _carts: Array[Image] = [] ## for one, and for two side by side
 static var _tex := {}
 static func make(s := 1, h := 1, hc := 0, sh := 0, pa := 0, hat := 0, hatc := 1, paint := 0, ball := 0) -> Dictionary:
 	return {"s": s, "h": h, "hc": hc, "sh": sh, "pa": pa, "hat": hat, "hatc": hatc, "paint": paint, "ball": ball}
@@ -22,7 +22,8 @@ static func clean(d) -> Dictionary: ## anything that came over the network
 	return o
 static func _load() -> void:
 	if _people: return
-	_people = (load("res://art/people.png") as Texture2D).get_image(); _people.convert(Image.FORMAT_RGBA8); _carts = (load("res://art/carts.png") as Texture2D).get_image(); _carts.convert(Image.FORMAT_RGBA8)
+	_people = (load("res://art/people.png") as Texture2D).get_image(); _people.convert(Image.FORMAT_RGBA8)
+	for f in ["carts", "carts2"]: var im := (load("res://art/%s.png" % f) as Texture2D).get_image(); im.convert(Image.FORMAT_RGBA8); _carts.append(im)
 static func _keys(l: Dictionary) -> Array:
 	return ["", SKIN[l.s][0], SKIN[l.s][1], HAIRC[l.hc][0], HAIRC[l.hc][1], CLOTH[l.sh][0], CLOTH[l.sh][1], PANTS[l.pa][0], PANTS[l.pa][1], CLOTH[l.hatc][0], CLOTH[l.hatc][1], PAINT[l.paint][0], PAINT[l.paint][1], PAINT[l.paint][2], SKIN[l.s][2]].map(func(c): return Color(c) if c != "" else Color.WHITE)
 static func _swap(im: Image, l: Dictionary) -> void:
@@ -44,14 +45,24 @@ static func people(l: Dictionary) -> Texture2D:
 	_load(); var im := Image.create_empty(144, 24, false, Image.FORMAT_RGBA8)
 	for i in 9: _person(im, l, i, [0, 0, 1, 1, 2, 2, 0, 1, 2][i], i * 16, 0, 1 if i == 1 or i == 3 or i == 5 else 0)
 	_swap(im, l); _tex[k] = ImageTexture.create_from_image(im); return _tex[k]
-## One of sixteen sides, two frames of 40x50 next to each other. The cart's middle on the ground is at (20, 40)
+## One of sixteen sides, two frames next to each other. CELL is a frame and BASE is where the cart's middle on the ground is, for one and for two in the seats
+const CELL := [Vector2i(40, 50), Vector2i(48, 56)]
+const BASE := [Vector2i(20, 40), Vector2i(24, 46)]
+const SEAT := [[Vector2(-3, 0)], [Vector2(-1, -5.5), Vector2(-5, 5.5)]] ## forward and to the right, from the middle
 static func side(a: float) -> int: return posmod(roundi(a / (PI / 8)), 16)
-static func cart(l: Dictionary, q: int) -> Texture2D:
-	var k := "c" + str(l.s, l.h, l.hc, l.sh, l.hat, l.hatc, l.paint, "/", q)
+static func cart(l: Dictionary, q: int, mate := {}) -> Texture2D: ## mate sits next to the driver, in a wider cart
+	var k := "c" + str(l.s, l.h, l.hc, l.sh, l.hat, l.hatc, l.paint, "/", q); var n := 0 if mate.is_empty() else 1
+	if n == 1: k += "+" + str(mate.s, mate.h, mate.hc, mate.sh, mate.hat, mate.hatc)
 	if _tex.has(k): return _tex[k]
-	_load(); var im := Image.create_empty(80, 50, false, Image.FORMAT_RGBA8); var c := cos(q * PI / 8); var s := sin(q * PI / 8); var d := 2 if absf(s) < 0.5 else (0 if s > 0.0 else 1); var m := Image.create_empty(16, 24, false, Image.FORMAT_RGBA8); _person(m, l, d * 2, d, 0, 0, 0)
-	if d == 2 and c > 0.0: m.flip_x()
-	for f in 2: im.blend_rect(_carts, Rect2i(q * 40, f * 100, 40, 50), Vector2i(f * 40, 0)); im.blend_rect(m, Rect2i(0, 0, 16, 18), Vector2i(f * 40 + roundi(12.0 - 3.0 * c), roundi(13.0 - 1.35 * s) - f)); im.blend_rect(_carts, Rect2i(q * 40, f * 100 + 50, 40, 50), Vector2i(f * 40, 0))
+	_load(); var z: Vector2i = CELL[n]; var o: Vector2i = BASE[n] - Vector2i(8, 27); var sheet := _carts[n]; var im := Image.create_empty(z.x * 2, z.y, false, Image.FORMAT_RGBA8); var c := cos(q * PI / 8); var s := sin(q * PI / 8); var d := 2 if absf(s) < 0.5 else (0 if s > 0.0 else 1); var who := [[l, SEAT[n][0]]]
+	if n == 1: who.append([mate, SEAT[1][1]]); who.sort_custom(func(a, b): return a[1].x * s + a[1].y * c < b[1].x * s + b[1].y * c) ## the far one first
+	for w in who:
+		var m := Image.create_empty(16, 24, false, Image.FORMAT_RGBA8); _person(m, w[0], d * 2, d, 0, 0, 0); _swap(m, w[0]); w.append(m)
+		if d == 2 and c > 0.0: m.flip_x()
+	for f in 2:
+		im.blend_rect(sheet, Rect2i(Vector2i(q * z.x, f * 2 * z.y), z), Vector2i(f * z.x, 0))
+		for w in who: var p: Vector2 = w[1]; im.blend_rect(w[2], Rect2i(0, 0, 16, 18), o + Vector2i(f * z.x + roundi(p.x * c - p.y * s), roundi(0.45 * (p.x * s + p.y * c)) - f))
+		im.blend_rect(sheet, Rect2i(Vector2i(q * z.x, (f * 2 + 1) * z.y), z), Vector2i(f * z.x, 0))
 	_swap(im, l); _tex[k] = ImageTexture.create_from_image(im); return _tex[k]
 static func random(r: RandomNumberGenerator) -> Dictionary:
 	return make(r.randi() % 5, 1 + r.randi() % 5, [0, 1, 1, 2, 3, 4, 0][r.randi() % 7], r.randi() % 10, r.randi() % 4, [0, 0, 0, 1, 2, 3, 5][r.randi() % 7], r.randi() % 10, r.randi() % 8, 0)

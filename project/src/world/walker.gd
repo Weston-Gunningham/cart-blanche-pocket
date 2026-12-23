@@ -23,8 +23,14 @@ var to := Vector2.ZERO
 var p := 1.0 ## how far along it is; 1 when on the ground
 var rate := 1.0
 var hop := 0.0 ## how high it goes
-var goal = null ## someone else's phone says they are here
-var pace := 0.0
+var track: Array = [] ## where someone else's phone said they were: [its time, corner, way they face, a jump from there or null]
+var lag := INF ## the least their time has been behind ours
+var eased := INF ## the same, but it only ever changes a little at a time
+const DELAY := 0.2 ## friends are shown this much late, so an uneven connection still looks even
+var ride := "" ## in somebody else's cart: whose
+var since := 0.0 ## and since when, by the room's clock
+var seated := false ## and that cart is there, so they are drawn as part of it
+var mates: Array = [] ## who sits in this one's cart, longest first
 var riding := false
 var spin := 0.0 ## seconds left spinning
 var spin_to := Vector2i.ZERO
@@ -56,7 +62,7 @@ var bump_t := 0.0
 var gone := 0.0 ## seconds out of sight, inside a pipe
 func _init(l := {}, n := "") -> void: look = l if not l.is_empty() else Look.make(); name = n
 static func under(q: Vector2) -> Vector2i: return Vector2i(floori((q.x + MID.x) / 16.0), floori((q.y + MID.y) / 16.0))
-func set_down(q: Vector2) -> void: at = q; tile = under(q); from = q; to = q; p = 1.0; hop = 0.0; vel = Vector2.ZERO; rush = 0.0; push = 0.0; goal = null
+func set_down(q: Vector2) -> void: at = q; tile = under(q); from = q; to = q; p = 1.0; hop = 0.0; vel = Vector2.ZERO; rush = 0.0; push = 0.0; track = []
 func put(t: Vector2i, d := -1) -> void: set_down(Vector2(t) * 16.0); route = []; if d >= 0: dir = d
 var pos: Vector2: ## the point between the feet
 	get: return free_pos if free_pos != null else (from.lerp(to, p) if p < 1.0 else at) + Vector2(8, 14)
@@ -74,8 +80,10 @@ func face(a: float) -> void: ## turn to any angle; the picture changes a little 
 func fly(q: Vector2, h: float, secs: float) -> void:
 	from = at; to = q; p = 0.0; hop = h; rate = 1.0 / maxf(0.05, secs)
 	if on_fly.is_valid(): on_fly.call(q, h, secs)
+func climb(who: String, t: float) -> void: ## into someone's cart, with a little hop
+	ride = who; since = t; riding = false; route = []; track = []; vel = Vector2.ZERO; rush = 0.0; spin = 0.0; gone = 0.0; from = at; to = at; p = 0.0; hop = 12.0
 func zip(t: Vector2i) -> void: ## spin up, land somewhere else
-	spin = 0.9; spin_to = t; spin_up = true; route = []; vel = Vector2.ZERO; rush = 0.0; say("zip")
+	track = []; spin = 0.9; spin_to = t; spin_up = true; route = []; vel = Vector2.ZERO; rush = 0.0; say("zip")
 func update(dt: float, world: World) -> void:
 	knock = -1; rolling = false
 	if mood_t > 0.0: mood_t -= dt
@@ -84,6 +92,10 @@ func update(dt: float, world: World) -> void:
 	if swing > 0.0: swing -= dt
 	if bump_t > 0.0: bump_t -= dt
 	if gone > 0.0: gone -= dt
+	if ride != "": ## the driver decides where this one goes
+		gait = 0.0; idle = 0.0
+		if p < 1.0: p = minf(1.0, p + dt * 4.0)
+		return
 	if spin > 0.0:
 		spin -= dt; dir = [2, 3, 0, 1][int(spin * 16.0) % 4]
 		if spin_up and spin <= 0.45: spin_up = false; put(spin_to); say("land")
@@ -94,7 +106,7 @@ func update(dt: float, world: World) -> void:
 		if p >= 1.0: p = 1.0; hop = 0.0; at = to; tile = under(at); _arrive(world, true)
 		return
 	if free_pos != null or flat > 0.0: return
-	if goal != null: _trail(dt)
+	if not track.is_empty(): _trail(dt)
 	elif not route.is_empty(): _follow(world, dt)
 	elif manual: _steer(world, dt)
 	if rolling: idle = 0.0
@@ -166,8 +178,29 @@ func _follow(world: World, dt: float) -> void:
 		if t != tile and not world.stand(t.x, t.y): at = was; route = []; return ## somebody is in the way now
 		_moved(world); if p < 1.0: return
 	if route.is_empty(): vel = Vector2.ZERO
-func _trail(dt: float) -> void: ## glide to where the other phone says
-	var v: Vector2 = goal - at; var n := minf(v.length(), pace * dt); rolling = v.length() > 0.6; at = at.move_toward(goal, n); gait += n / 16.0; tile = under(at)
+static func now() -> float: return Time.get_ticks_usec() / 1e6
+## Another phone says: at time u I was at q, facing a, and maybe jumping from there: [corner, height, seconds, out of sight].
+func heard(u: float, q: Vector2, a: float, jump = null) -> void:
+	var gap := now() - u
+	if absf(gap - lag) > 1.0: lag = gap; track = []
+	else: lag = minf(gap, lag + 0.0004) ## two clocks never run quite alike
+	if track.is_empty() or u - track[-1][0] > 0.25: track = [[u - 0.1, at, head, null]] ## was standing still
+	track.append([maxf(u, track[-1][0] + 0.001), q, a, jump])
+	if track.size() > 60: track = track.slice(30)
+func last() -> Vector2: ## the newest place we were told
+	if track.is_empty(): return to if p < 1.0 else at
+	return track[-1][3][0] if track[-1][3] != null else track[-1][1]
+func _trail(dt: float) -> void: ## go where the other phone went, a moment later
+	eased = lag if absf(eased - lag) > 0.5 else move_toward(eased, lag, dt * 0.08); var t := now() - eased - DELAY; var was := at; vel = Vector2.ZERO
+	while track.size() > 1 and track[1][0] <= t:
+		track.pop_front(); var j = track[0][3]
+		if j != null: track[0][3] = null; set_at(track[0][1]); face(track[0][2]); track[0][1] = j[0]; from = at; to = j[0]; p = 0.0; hop = j[1]; rate = 1.0 / j[2]; if j[3]: gone = 0.42
+		if j != null: return
+	var a: Array = track[0]
+	if track.size() > 1 and t > a[0]: var b: Array = track[1]; var k: float = (t - a[0]) / (b[0] - a[0]); at = a[1].lerp(b[1], k); face(lerp_angle(a[2], b[2], k)); vel = (b[1] - a[1]) / (b[0] - a[0])
+	else: at = a[1]; face(a[2])
+	rush = vel.length(); rolling = rush > 5.0; gait += at.distance_to(was) / 16.0; tile = under(at)
+func set_at(q: Vector2) -> void: at = q; tile = under(q)
 # ---- what the ground does to you
 func _arrive(world: World, landed: bool) -> void:
 	var s := world.surface(tile.x, tile.y)

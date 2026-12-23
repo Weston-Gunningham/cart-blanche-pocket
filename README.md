@@ -5,6 +5,7 @@ A retro, top-down version of [Cart Blanche](https://github.com/Weston-Gunningham
 - Five courses of 18 holes, all standing in one park: Windmill Meadows, Snack Attack, Shipwreck Shores, Dino Dig, Glow Galaxy.
 - Play the computer at four levels: Wobbles, Dents, The Duchess, Cupzilla. Or all of them, or nobody.
 - Play up to three friends online with a four-letter room code or an invite link.
+- Ride in each other's carts online. Two in front, two on the roof.
 - 40 golfers around the park challenge you when they spot you. Wild golf balls hide in the tall rough: 24 to collect. 70 parcels are hidden about.
 - A shop, a clubhouse, houses, five course huts, a taxi map, and hats.
 
@@ -30,6 +31,8 @@ The picture fills the whole screen. There is no pad: your thumb is the stick, wh
 | Talk, read, open, go in | Tap it. Up close, a button also says what it will do | Z, Enter or Space |
 | Go to your ball | Tap it, or the To my ball button | Z, Enter or Space |
 | Hop in or out of the cart | The round button | X or Shift |
+| Ride in a friend's cart (online) | Walk up to it and tap Ride with, or tap the cart from anywhere | C or F |
+| Get out of a friend's cart | The round button | X or Shift |
 | Hit | Pull back anywhere and let go | Same with a mouse. Or left and right to turn, Z to swing, Z again to hit |
 | Peek at the cup | Hold a finger still | Hold up |
 | Step away from the ball | The round button | X or Shift |
@@ -57,6 +60,8 @@ npm run build
 | Command | What it does | Takes |
 |---|---|---|
 | `npm test` | The server and online rooms | 1 second |
+| `npm run test:rides` | Four copies in one, getting in and out of each other's carts. Add `-- seats`, `-- trouble` or `-- golf` for one part | 1 minute, or 20 seconds a part |
+| `node tests/friend.mjs <room> [how many]` | Pretend friends who climb into the room owner's cart, to look at a full one | A minute |
 | `npm run test:play` | Plays every hole in real matches | About 2 minutes |
 | `node tests/play.mjs full` | Full 18-hole matches against all four rivals | About 4 minutes |
 | `./g.sh --headless --path project -s res://tests/tiers.gd -- <0-4>` | How many shots each rival level needs on one course | 25 seconds |

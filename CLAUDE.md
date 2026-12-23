@@ -24,6 +24,9 @@ Godot 4.7 game in `project/`, plus Node tools that draw all its art and a small 
 - No on-screen pad, no handheld frame, nothing locked to four directions. The owner turned that down.
 - The world is drawn at full screen sharpness. Put moving things through `snug` in `scene.gd` so they glide.
 - Everything in `_message` came from another phone. Check it with `num` and `Look.clean`.
+- Riding along: a phone says whose cart its player is in (`c` and `ct` in the `s` message) and `_seats` in `main.gd` works out the rest. Nobody asks or hands out seats. If the driver is gone or on foot, the passenger gets out by themself.
+- Anything that moves your own player somewhere else must take them out of a friend's cart first: `hop_out`, or `me.ride = ""` when they are put down elsewhere.
+- Friends are shown a fifth of a second late (`heard` and `_trail` in `walker.gd`), so an uneven connection still looks even. A passenger's picture is locked to the driver, so any jerk there shakes the whole screen.
 - No fresh circles, arcs or polygons in busy drawing. Use `disc`, `hoop` and `shade` in `scene.gd`, which keep small stamps. Fresh curves doubled the frame time.
 - After changing a hole: `node tools/world.mjs`, then for that course `./g.sh --headless --path project -s res://tests/bake.gd -- <0-4>`, then `npm run test:play`, then look at it.
 - After adding a script with a new `class_name`: `./g.sh --headless --path project --import`.

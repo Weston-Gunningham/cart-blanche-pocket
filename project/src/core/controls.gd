@@ -1,13 +1,13 @@
 class_name Controls extends Node2D
 ## Thumbs, mouse and keyboard. Nothing is drawn for walking: a thumb that slides anywhere is a stick, right where it landed.
-signal key(k: String)            ## A, B, menu, map, up, right, down, left (~ in front when a direction repeats)
+signal key(k: String)            ## A, B, menu, map, join, up, right, down, left (~ in front when a direction repeats)
 signal tapped(p: Vector2)
 signal pulled(p: Vector2, from: Vector2) ## while aiming
 signal let_go
 signal slid(dy: float)           ## a finger moving over an open panel
 const INK := Color("1a1c2c")
 const DN := ["up", "right", "down", "left"]
-const KEYS := {KEY_UP: "up", KEY_RIGHT: "right", KEY_DOWN: "down", KEY_LEFT: "left", KEY_W: "up", KEY_D: "right", KEY_S: "down", KEY_A: "left", KEY_Z: "A", KEY_ENTER: "A", KEY_KP_ENTER: "A", KEY_SPACE: "A", KEY_E: "A", KEY_X: "B", KEY_SHIFT: "B", KEY_BACKSPACE: "B", KEY_Q: "B", KEY_ESCAPE: "menu", KEY_TAB: "menu", KEY_M: "map"}
+const KEYS := {KEY_UP: "up", KEY_RIGHT: "right", KEY_DOWN: "down", KEY_LEFT: "left", KEY_W: "up", KEY_D: "right", KEY_S: "down", KEY_A: "left", KEY_Z: "A", KEY_ENTER: "A", KEY_KP_ENTER: "A", KEY_SPACE: "A", KEY_E: "A", KEY_X: "B", KEY_SHIFT: "B", KEY_BACKSPACE: "B", KEY_Q: "B", KEY_ESCAPE: "menu", KEY_TAB: "menu", KEY_M: "map", KEY_C: "join", KEY_F: "join"}
 const REACH := 26.0 ## how far a thumb slides for full speed
 var size := Vector2(234, 416)
 var safe := Rect2() ## what is left between a phone's notch and its home bar
@@ -21,7 +21,9 @@ var thumbs := DisplayServer.is_touchscreen_available() ## played with fingers
 var spots := {} ## name -> Rect2 of the buttons showing now
 var words := {} ## name -> text on it
 var look := {} ## whose cart and clothes the button shows
-var riding := false
+var riding := false: ## in a cart, so the round button gets you out
+	set(v):
+		if v != riding: riding = v; queue_redraw()
 func set_size(s: Vector2, r: Rect2) -> void: size = s; safe = r; fingers.clear(); held.clear(); dirs.clear(); _place()
 var stick: Vector2: ## up to 1 long
 	get:
@@ -39,7 +41,7 @@ var peeking: bool: ## a still finger, or the up arrow
 		for i in fingers: if fingers[i].kind == "" and fingers[i].t > 0.22 and fingers[i].b == "": return true
 		return false
 func is_held(k: String) -> bool: return held.has(k)
-func show_buttons(w: Dictionary) -> void: ## name -> text. menu, map, ride, leave, act
+func show_buttons(w: Dictionary) -> void: ## name -> text. menu, map, ride, leave, act, join
 	if w == words: return
 	words = w; _place()
 func _place() -> void:
@@ -49,7 +51,7 @@ func _place() -> void:
 			"menu": spots[k] = Rect2(a.position + Vector2(5, 5), Vector2(25, 25))
 			"map": spots[k] = Rect2(a.position + Vector2(35, 5), Vector2(25, 25))
 			"ride", "leave": spots[k] = Rect2(a.end - Vector2(60, 62), Vector2(53, 53))
-			"act": var w := _wide(words[k]) + 26.0; spots[k] = Rect2(Vector2(a.end.x - w - 7.0, a.end.y - 94.0), Vector2(w, 25))
+			"act", "join": var w := _wide(words[k]) + 26.0; spots[k] = Rect2(Vector2(a.end.x - w - 7.0, a.end.y - (126.0 if k == "join" and words.has("act") else 94.0)), Vector2(w, 25))
 	queue_redraw()
 func _wide(s: String) -> float: return (load("res://art/font.fnt") as Font).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
 func _press(k: String) -> void:
@@ -99,7 +101,7 @@ func _up(i: int, p: Vector2) -> void:
 	var f: Dictionary = fingers[i]; fingers.erase(i)
 	if f.b != "":
 		queue_redraw(); if thumbs: Input.vibrate_handheld(12)
-		key.emit({"menu": "menu", "map": "map", "ride": "B", "leave": "B", "act": "A"}[f.b])
+		key.emit({"menu": "menu", "map": "map", "ride": "B", "leave": "B", "act": "A", "join": "join"}[f.b])
 	elif f.kind == "aim": let_go.emit()
 	elif f.kind == "" and f.t < 0.6 or f.kind == "panel" and not f.far: tapped.emit(p)
 func _notification(w: int) -> void:
@@ -128,5 +130,5 @@ func _draw() -> void:
 				if k == "ride" and not riding: draw_texture_rect_region(Look.cart(look, 10), Rect2(c.x - 20, c.y - 24, 40, 50), Rect2(0, 0, 40, 50))
 				else: draw_texture_rect_region(Look.people(look), Rect2(c.x - 7, c.y - 14, 16, 24), Rect2(80, 0, 16, 24))
 				if not thumbs: draw_string(f, c + Vector2(-2, 19), "X", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, w)
-			"act":
+			"act", "join":
 				_plate(r, INK); _plate(r.grow(-1), Color("ffd23f") if on else Color("fffdf0")); draw_string(f, Vector2(r.position.x + 13.0, c.y + 4.0), words[k], HORIZONTAL_ALIGNMENT_LEFT, -1, 8, INK)

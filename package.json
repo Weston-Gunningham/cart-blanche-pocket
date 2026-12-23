@@ -11,6 +11,7 @@
     "squeeze": "node tools/squeeze.mjs",
     "test": "node --test tests/server.test.mjs",
     "test:play": "node tests/play.mjs",
+    "test:rides": "bash g.sh --headless --path project -s res://tests/rides.gd --",
     "test:online": "node tests/online.mjs"
   },
   "engines": {

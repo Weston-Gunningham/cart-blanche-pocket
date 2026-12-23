@@ -2,6 +2,8 @@
 
 Second version: free movement in every direction with an invisible thumb stick, and a picture that fills the phone. Live since 2026-12-22 at https://cart-blanche-pocket.onrender.com on the free Render plan, from the public repo Weston-Gunningham/cart-blanche-pocket.
 
+Riding in friends' carts was added on 2026-12-22. It is built and committed here. Compare `git log origin/main` with `git log` to see whether it is live yet.
+
 ## Checked
 
 | What | Result |
@@ -12,6 +14,9 @@ Second version: free movement in every direction with an invisible thumb stick, 
 | Full 18-hole matches against all four rivals | Five of five finished, no errors. Averages: Wobbles 64, Dents 48, The Duchess 38, Cupzilla 31 |
 | Rival levels with full thinking time (first version; the golf itself has not changed) | Average shots per course: Wobbles 57, Dents 49, The Duchess 38, Cupzilla 30. Course pars add up to 38 to 43 |
 | Two real copies online | Same scorecards after three holes, three runs out of three, with a host that sends nonsense and leaves partway |
+| Riding in each other's carts (`npm run test:rides`) | 145 of 145 checks pass with four linked copies on an uneven connection: seat order, getting out, both climbing in at once, getting out in the air, taxi, zip, indoors, latecomers, nonsense, a driver whose phone dies, and drop-off at your ball in a round |
+| How even a passenger's ride is | Within 1 to 4 pixels of a perfectly straight line, with messages up to 0.1 s late |
+| Riding, in the browser at phone size | Two real copies through the server: the button, tapping a cart from across the grass, driving, getting out, both buttons in a round. A full cart with two pretend friends |
 | Friend leaves, friend arrives late | The round goes on. The late one is told to wait for the next |
 | In the browser, this version | First-time intro, menus, map, outfit screen, options, name keyboard, walking and driving, hopping a wall, going in by tapping a door, talking, being spotted, a wild ball, pulling back and letting go |
 | In the browser, first version only | Hitting with keys, result screen, shop counter, parcels, taxi, golfer card, ball bag |
