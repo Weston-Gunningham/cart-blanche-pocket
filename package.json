@@ -8,6 +8,7 @@
     "start": "node server.mjs",
     "art": "node tools/font.mjs && node tools/sprites.mjs && node tools/world.mjs && node tools/audio.mjs",
     "build": "node tools/build.mjs",
+    "squeeze": "node tools/squeeze.mjs",
     "test": "node --test tests/server.test.mjs",
     "test:play": "node tests/play.mjs",
     "test:online": "node tests/online.mjs"

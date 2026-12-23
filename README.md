@@ -1,6 +1,6 @@
 # Cart Blanche Pocket
 
-A retro, top-down version of [Cart Blanche](../CartBlanche/README.md), made with Godot. You are a tiny person in a huge minigolf park. Walk it on foot or hop in your cart. Walk up to your ball and you take your stance.
+A retro, top-down version of [Cart Blanche](https://github.com/Weston-Gunningham/cart-blanche), made with Godot. You are a tiny person in a huge minigolf park. Walk it on foot or hop in your cart. Walk up to your ball and you take your stance.
 
 - Five courses of 18 holes, all standing in one park: Windmill Meadows, Snack Attack, Shipwreck Shores, Dino Dig, Glow Galaxy.
 - Play the computer at four levels: Wobbles, Dents, The Duchess, Cupzilla. Or all of them, or nobody.
@@ -54,4 +54,4 @@ npm run build
 | `./g.sh --headless --path project -s res://tests/tiers.gd -- <0-4>` | How many shots each rival level needs on one course | 25 seconds |
 | `npm run test:online` | Two copies of the game whose host misbehaves and leaves. Needs `npm start` running | 1 minute |
 
-See [START-HERE](START-HERE.md) to continue work.
+See [START-HERE](START-HERE.md) to continue work. The game is made with the Godot Engine, see [LICENSES](web/licenses.txt).

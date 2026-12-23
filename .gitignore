@@ -1,3 +1,8 @@
 node_modules/
-build/
 shots/
+# The finished game is kept in git because the host has no Godot. The small copies are made there.
+build/*
+!build/web/
+build/web/*.br
+build/web/*.gz
+build/web/dev.js
