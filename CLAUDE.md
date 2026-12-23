@@ -14,6 +14,7 @@ Godot 4.7 game in `project/`, plus Node tools that draw all its art and a small 
 | `project/data/par/*.txt` | Written by `project/tests/bake.gd`. Never edit |
 | `project/data/world.*`, `project/art/`, `project/audio/` | Written by `npm run art`. Never edit |
 | `tools/` | The art, map and sound makers, and `build.mjs` |
+| `build/web/` | The finished game, kept in git because the host has no Godot. Written by `build.mjs` |
 | `server.mjs` | Serves `build/web` and passes messages between players in a room at `/ws` |
 
 ## Rules
@@ -28,6 +29,7 @@ Godot 4.7 game in `project/`, plus Node tools that draw all its art and a small 
 - After adding a script with a new `class_name`: `./g.sh --headless --path project --import`.
 - A new version changes the holes for everyone, so friends must be on the same version.
 - The game must start over plain http too, for phones on the same Wi-Fi. `build.mjs` patches the engine's audio for that and stops if the engine text has changed.
+- Pushing `main` changes the live game. Commit a release build with it (`npm run build`), never a debug one.
 - All art is original. No characters, names or tiles from other games.
 
 ## Debugging

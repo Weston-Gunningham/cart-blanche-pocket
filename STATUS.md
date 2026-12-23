@@ -1,6 +1,6 @@
 # Status | 2026-12-22
 
-Second version: free movement in every direction with an invisible thumb stick, and a picture that fills the phone. On this computer only: not on GitHub, not hosted.
+Second version: free movement in every direction with an invisible thumb stick, and a picture that fills the phone. Live since 2026-12-22 at https://cart-blanche-pocket.onrender.com on the free Render plan, from the public repo Weston-Gunningham/cart-blanche-pocket.
 
 ## Checked
 
@@ -18,6 +18,7 @@ Second version: free movement in every direction with an invisible thumb stick, 
 | Pretend fingers | Eight walking angles, a full circle in the cart, sliding along things in the way, tap to walk, tap a door, every button, pull back and let go |
 | A pretend friend | Glides, faces the way they drive, and leaves cleanly |
 | Opened by network address, as a phone on the same Wi-Fi would | Starts, plays sounds, opens an online room. Checked from this computer, not from a phone. Before this it refused to start |
+| The live site | Opens as a new player, makes a room, an invite link brings in a second copy, both see each other walk, and a shot counts on both scoreboards. Two copies on one computer |
 | Screens | Phone upright, phone sideways, desktop, and an iPhone notch and home bar made up for the test |
 | Speed | About 8 to 11 ms a typical frame on this computer. The test browser itself only showed about 27 pictures a second, so smoothness on a phone is not proven |
 | Sound | Effects play, and tunes start again when they end |

@@ -8,6 +8,10 @@ A retro, top-down version of [Cart Blanche](https://github.com/Weston-Gunningham
 - 40 golfers around the park challenge you when they spot you. Wild golf balls hide in the tall rough: 24 to collect. 70 parcels are hidden about.
 - A shop, a clubhouse, houses, five course huts, a taxi map, and hats.
 
+## Play it
+
+https://cart-blanche-pocket.onrender.com on any phone or computer. After a quiet spell the free host sleeps, and the first visit then takes about a minute.
+
 ## Play it on this computer
 
 ```powershell
@@ -43,6 +47,10 @@ npm run build
 ```
 
 `art` redraws every picture, sound and the park map from code. `build` makes the web version (about 10 MB to download).
+
+## Put a new version online
+
+`npm run build`, check it, commit it with `build/web`, and push `main`. The host fetches it and restarts, which interrupts anyone playing. It refuses a test build. For notes only, put `[skip render]` in the commit message and nothing restarts.
 
 ## Check it
 
