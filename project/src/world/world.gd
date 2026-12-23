@@ -79,9 +79,18 @@ func step(tx: int, ty: int, d: int) -> Array:
 		var q := surface(X, Y)
 		if q == Hole.MILL or q == Hole.POST or q == Hole.BUMPER or (q < 0 and walk[clampi(Y * w + X, 0, w * h - 1)] != 0): return [BLOCK, 0]
 	return [BLOCK, 0]
-## Shortest walk between two tiles, as directions. Empty when there is none nearby.
-func path(a: Vector2i, b: Vector2i, reach := 34) -> PackedInt32Array:
-	var from := {a: Vector3i(0, 0, -1)}; var q: Array[Vector2i] = [a]; var i := 0; var out := PackedInt32Array()
+func door(tx: int, ty: int) -> bool: return tx >= 0 and ty >= 0 and tx < w and ty < h and walk[ty * w + tx] == 6 and hole_ix(tx, ty) < 0
+## Is this patch of ground clear? c is its middle, b half its size.
+func room_for(c: Vector2, b: Vector2) -> bool:
+	var x0 := floori((c.x - b.x) / T); var x1 := floori((c.x + b.x) / T); var y0 := floori((c.y - b.y) / T); var y1 := floori((c.y + b.y) / T)
+	return stand(x0, y0) and (x1 == x0 or stand(x1, y0)) and (y1 == y0 or stand(x0, y1) and (x1 == x0 or stand(x1, y1)))
+func clear_line(a: Vector2, b: Vector2) -> bool: ## could someone walk straight from one corner to the other?
+	var n := maxi(1, ceili(a.distance_to(b) / 7.0))
+	for i in range(1, n + 1): if not room_for(a.lerp(b, float(i) / n) + Walker.MID, Walker.BOX): return false
+	return true
+## Shortest walk from a corner to a tile, as straight lines and hops for Walker.route. Empty when there is none nearby.
+func path(at: Vector2, b: Vector2i, reach := 34) -> Array:
+	var a := Walker.under(at); var from := {a: Vector3i(0, 0, -1)}; var q: Array[Vector2i] = [a]; var i := 0; var out: Array = []
 	while i < q.size() and i < 4200:
 		var c := q[i]; i += 1
 		if c == b: break
@@ -90,11 +99,18 @@ func path(a: Vector2i, b: Vector2i, reach := 34) -> PackedInt32Array:
 			if r[0] != FREE and r[0] != HOP: continue
 			var n := c + Vector2i(Hole.DX[d], Hole.DY[d]) * int(r[1])
 			if from.has(n) or absi(n.x - a.x) > reach or absi(n.y - a.y) > reach: continue
-			from[n] = Vector3i(c.x, c.y, d); q.append(n)
+			from[n] = Vector3i(c.x, c.y, 1 if r[0] == HOP else 0); q.append(n)
 	if not from.has(b) or a == b: return out
-	var c := b
-	while c != a: var f: Vector3i = from[c]; out.append(f.z); c = Vector2i(f.x, f.y)
-	out.reverse(); return out
+	var L: Array = []; var c := b
+	while c != a: var f: Vector3i = from[c]; L.append([Vector2(c) * T, 11.0 if f.z == 1 else 0.0]); c = Vector2i(f.x, f.y)
+	L.reverse(); var here := at; i = 0
+	while i < L.size(): ## cut the corners off wherever a straight line is clear
+		var j := i
+		if L[i][1] == 0.0:
+			var stop := i; while stop + 1 < L.size() and L[stop + 1][1] == 0.0: stop += 1
+			for k in [24, 16, 11, 8, 6, 4, 3, 2, 1]: if i + k <= stop and clear_line(here, L[i + k][0]): j = i + k; break
+		out.append(L[j]); here = L[j][0]; i = j + 1
+	return out
 ## The closest standable tile to a pixel position.
 func near_tile(p: Vector2, avoid := Vector2i(-9, -9)) -> Vector2i:
 	var c := Vector2i(int(p.x) / T, int(p.y) / T); var best := c; var bd := INF

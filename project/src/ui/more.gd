@@ -22,18 +22,19 @@ class Mirror extends Panel_: ## change your looks
 			"paint": return Look.PAINTN[l.paint]
 		return str(int(l[k]) + 1)
 	func draw() -> void:
-		var a := ui.area; var tall := a.size.y >= 236.0; var pw := 72.0 if not tall else 0.0; var w := minf(a.size.x - 6.0 - pw, 226.0); var h := 12.0 + 9.0 * 15.0 + (78.0 if tall else 0.0); var x0 := floorf((a.size.x - w - pw) / 2.0) + pw; var sp := 0.58 if w > 165.0 else 0.49; var r := Rect2(x0, maxf(2.0, floorf((a.size.y - h) / 2.0)), w, h); ui.frame(r); hits = []
+		var a := ui.area; var H := ui.row; var b0 := floorf(H / 2.0 + 3.5); var tall := a.size.y >= 96.0 + 9.0 * H; if not tall: H = minf(H, floorf((a.size.y - 16.0) / 9.0))
+		var pw := 72.0 if not tall else 0.0; var w := minf(a.size.x - 6.0 - pw, 226.0); var h := 12.0 + 9.0 * H + (78.0 if tall else 0.0); var x0 := floorf((a.size.x - w - pw) / 2.0) + pw; var sp := 0.58 if w > 165.0 else 0.49; var r := Rect2(x0, maxf(2.0, floorf((a.size.y - h) / 2.0)), w, h); ui.frame(r); hits = []
 		var st := Rect2(r.position + Vector2(6, 6), Vector2(w - 12.0, 72)) if tall else Rect2(r.position + Vector2(-pw, 0), Vector2(pw - 2.0, h)); if not tall: ui.frame(st); st = st.grow(-5)
 		ui.rect(st, Color("9adb6a")); for k in 5: ui.rect(Rect2(st.position + Vector2(0, st.size.y * (0.3 + k * 0.15)), Vector2(st.size.x, 2)), Color("86c95a"))
 		var base := Vector2(st.position.x + st.size.x * (0.3 if tall else 0.5), st.position.y + (66.0 if tall else 74.0)); var d := int(ui.t / 1.2) % 4; var f := int(ui.t * 5.0) % 2; ui.oval(base, 15, 5, Color(0, 0, 0, 0.25)); var t := Look.people(l); var fr = [0, 4, 2, 4][d] + f; var rr := Rect2(base.x - 24.0, base.y - 68.0, 48, 72)
 		if d == 1: rr = Rect2(rr.position, Vector2(-48, 72))
-		ui.draw_texture_rect_region(t, rr, Rect2(fr * 16, 0, 16, 24)); var c := Look.cart(l); var cb := Vector2(st.position.x + st.size.x * (0.74 if tall else 0.5), st.position.y + (66.0 if tall else 140.0)); ui.oval(cb, 26, 6, Color(0, 0, 0, 0.25)); ui.draw_texture_rect_region(c, Rect2(cb.x - 32.0, cb.y - 80.0, 64, 84), Rect2((4 + f) * 32, 0, 32, 42))
+		ui.draw_texture_rect_region(t, rr, Rect2(fr * 16, 0, 16, 24)); var c := Look.cart(l, int(ui.t * 3.0) % 16); var cb := Vector2(st.position.x + st.size.x * (0.74 if tall else 0.5), st.position.y + (66.0 if tall else 140.0)); ui.oval(cb, 26, 6, Color(0, 0, 0, 0.25)); ui.draw_texture_rect_region(c, Rect2(cb.x - 40.0, cb.y - 80.0, 80, 100), Rect2(f * 40, 0, 40, 50))
 		var y := r.position.y + (82.0 if tall else 7.0)
 		for i in 9:
-			hits.append([Rect2(r.position.x, y, w * 0.55, 15), [i, 0]]); hits.append([Rect2(r.position.x + w * 0.55, y, w * 0.15, 15), [i, -1]]); hits.append([Rect2(r.position.x + w * 0.7, y, w * 0.3, 15), [i, 1]])
-			if i == at: ui.text(Vector2(r.position.x + 8.0, y + 11.0), "\u25b6", Color("e2443b"))
-			if i == 8: ui.text(Vector2(r.position.x + 18.0, y + 11.0), "DONE", Color("2a6aa8")); break
-			ui.text(Vector2(r.position.x + 18.0, y + 11.0), ROWS[i][0]); var s := word(ROWS[i][1]); var col := Color("5b3a29"); ui.text(Vector2(r.position.x + w * sp, y + 11.0), "<", Color("9aa0b4") if i != at else Color("e2443b")); ui.text(Vector2(r.end.x - 14.0, y + 11.0), ">", Color("9aa0b4") if i != at else Color("e2443b")); ui.text(Vector2(floorf((r.position.x + w * sp + 6.0 + r.end.x - 14.0) / 2.0) - ui.width(s) / 2.0, y + 11.0), s, col); y += 15.0
+			hits.append([Rect2(r.position.x, y, w * 0.45, H), [i, 0]]); hits.append([Rect2(r.position.x + w * 0.45, y, w * 0.27, H), [i, -1]]); hits.append([Rect2(r.position.x + w * 0.72, y, w * 0.28, H), [i, 1]])
+			if i == at: ui.text(Vector2(r.position.x + 8.0, y + b0), "\u25b6", Color("e2443b"))
+			if i == 8: ui.text(Vector2(r.position.x + 18.0, y + b0), "DONE", Color("2a6aa8")); break
+			ui.text(Vector2(r.position.x + 18.0, y + b0), ROWS[i][0]); var s := word(ROWS[i][1]); var col := Color("5b3a29"); ui.text(Vector2(r.position.x + w * sp, y + b0), "<", Color("9aa0b4") if i != at else Color("e2443b")); ui.text(Vector2(r.end.x - 14.0, y + b0), ">", Color("9aa0b4") if i != at else Color("e2443b")); ui.text(Vector2(floorf((r.position.x + w * sp + 6.0 + r.end.x - 14.0) / 2.0) - ui.width(s) / 2.0, y + b0), s, col); y += H
 	func turn(v: int) -> void: var k: String = ROWS[at][1]; var o := opts(k); l[k] = int(o[posmod(o.find(l[k]) + v, o.size())]); ui.sfx.play("move")
 	func key(k: String) -> void:
 		k = k.trim_prefix("~")
@@ -61,7 +62,7 @@ class Dex extends Panel_: ## the ball collection
 			if i == at: ui.rect(q.grow(-1), Color("ffd23f"))
 			if own and int(Save.d.look.ball) == i: ui.rect(q.grow(-1), Color("e2443b"), false)
 			ui.draw_texture_rect_region(ui.balls, Rect2(q.get_center() - Vector2(6, 6) * z, Vector2(12, 12) * z), Rect2((int(ui.t * 6.0) % 4 if i == at and own else 0) * 12, i * 12, 12, 12), Color.WHITE if own else Color(0.05, 0.05, 0.12, 0.3))
-		var b := ui.box(); ui.frame(b); var got = at in Save.d.balls; ui.text(b.position + Vector2(10, 14), Look.BALLN[at] if got else "? ? ?", Color("a3262e")); ui.text(b.position + Vector2(10, 26), Words.HINTS[at], Color("5b3a29")); ui.text(b.position + Vector2(10, 38), ("In play" if int(Save.d.look.ball) == at else "A: play with this one") if got else "Not found yet", Color("2a6aa8"))
+		cross(r); var b := ui.box(); ui.frame(b); var got = at in Save.d.balls; ui.text(b.position + Vector2(10, 14), Look.BALLN[at] if got else "? ? ?", Color("a3262e")); ui.text(b.position + Vector2(10, 26), Words.HINTS[at], Color("5b3a29")); ui.text(b.position + Vector2(10, 38), ("In play" if int(Save.d.look.ball) == at else "Tap again to play with it") if got else "Not found yet", Color("2a6aa8"))
 	func key(k: String) -> void:
 		k = k.trim_prefix("~"); var d: int = {"left": -1, "right": 1, "up": -6, "down": 6}.get(k, 0)
 		if d != 0: at = posmod(at + d, 24); ui.sfx.play("move")
@@ -85,5 +86,6 @@ class Me extends Panel_: ## the golfer card
 			var x := r.position.x + 8.0 + i * cw; ui.rect(Rect2(x + 1.0, y, cw - 2.0, 48), Color("cfe6b0")); var n: int = d.stars[i]; ui.oval(Vector2(x + cw / 2.0, y + 14.0), 11, 11, UI.INK); ui.oval(Vector2(x + cw / 2.0, y + 14.0), 10, 10, Color(["42b264", "ff8ac0", "2ec5c0", "a8c452", "6a5cd8"][i]) if n > 0 else Color("9fb088")); ui.text(Vector2(x + cw / 2.0 - 3.0, y + 18.0), "\u2605" if n > 0 else "?", Color.WHITE)
 			for k in 4: ui.rect(Rect2(x + cw / 2.0 - 13.0 + k * 7.0, y + 30.0, 5, 5), Color("ffd23f") if k < n else Color("9fb088"))
 			var nm: String = ["MEADOW", "SNACK", "COVE", "DIG", "SPACE"][i]; ui.text(Vector2(x + (cw - ui.width(nm)) / 2.0, y + 45.0), nm, Color("5b7a3a"))
+		cross(r)
 	func key(k: String) -> void: if k in ["A", "B", "menu"]: ui.sfx.play("back"); finish(-1)
 	func miss() -> void: finish(-1)

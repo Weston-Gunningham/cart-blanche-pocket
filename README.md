@@ -18,14 +18,20 @@ Open http://localhost:8791. A phone on the same Wi-Fi can use this computer's ne
 
 ## Controls
 
-| | Phone | Keyboard |
+The picture fills the whole screen. There is no pad: your thumb is the stick, wherever it lands.
+
+| | Phone | Keyboard and mouse |
 |---|---|---|
-| Walk or drive | The pad, or tap where to go | Arrows or WASD |
-| Talk, read, open, go to your ball | A | Z, Enter or Space |
-| Hop in or out of the cart | B | X or Shift |
-| Hit | Pull back anywhere and let go. Or turn with left and right, A to swing, A again to hit | Same, with a mouse or keys |
-| Peek at the cup | Hold up | Hold up |
-| Menu, map | The two small buttons | Esc, M |
+| Walk or drive, any direction | Slide your thumb anywhere, or tap where to go | Arrows or WASD, or drag the mouse |
+| Talk, read, open, go in | Tap it. Up close, a button also says what it will do | Z, Enter or Space |
+| Go to your ball | Tap it, or the To my ball button | Z, Enter or Space |
+| Hop in or out of the cart | The round button | X or Shift |
+| Hit | Pull back anywhere and let go | Same with a mouse. Or left and right to turn, Z to swing, Z again to hit |
+| Peek at the cup | Hold a finger still | Hold up |
+| Step away from the ball | The round button | X or Shift |
+| Menu, map | The two small buttons at the top | Esc, M |
+
+To hide the browser bars: on Android the first tap does it. On an iPhone, use Share, then Add to Home Screen, and open it from there.
 
 ## Change it
 

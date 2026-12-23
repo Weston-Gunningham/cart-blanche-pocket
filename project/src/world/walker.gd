@@ -1,17 +1,31 @@
 class_name Walker extends RefCounted
-## Somebody on the grid: walking, riding, hopping, sliding, flying. One tile at a time, like the old handhelds.
-const WALK := 4.4
-const CART := [7.0, 9.5, 12.5]
-var tile := Vector2i.ZERO
-var from := Vector2.ZERO ## pixels
+## Somebody in the park: walking, driving, hopping, flying. Goes any way at all; the tiles only decide what is solid.
+const WALK := 76.0 ## pixels a second
+const DRIVE := 200.0
+const MID := Vector2(8, 10) ## from the corner of where someone stands to the middle of their feet
+const BOX := Vector2(4.5, 3.5) ## half of the patch those feet need
+const ANG := [-PI / 2, 0.0, PI / 2, PI]
+var at := Vector2.ZERO ## the corner of where they stand: a tile's own corner when right in the middle of it
+var tile := Vector2i.ZERO ## the tile under their feet
+var wish := Vector2.ZERO ## where the thumb points and how hard, up to 1 long
+var manual := false ## steered by wish
+var vel := Vector2.ZERO
+var rush := 0.0 ## cart speed
+var head := PI / 2 ## the way they face, any angle
+var dir := 2: ## the nearest of up, right, down, left: which picture to show
+	set(v): dir = v; head = ANG[v]
+var rolling := false ## feet or wheels are moving
+var gait := 0.0 ## tiles walked, for the legs
+var knock := -1 ## what the last step ran into, World.BLOCK or World.DOOR
+var push := 0.0 ## seconds leaning on something
+var from := Vector2.ZERO ## a jump or flight goes from here
 var to := Vector2.ZERO
-var p := 1.0 ## progress of the current move
-var speed := WALK
-var dir := 2
-var foot := 0
+var p := 1.0 ## how far along it is; 1 when on the ground
+var rate := 1.0
+var hop := 0.0 ## how high it goes
+var goal = null ## someone else's phone says they are here
+var pace := 0.0
 var riding := false
-var gear := 0.0
-var hop := 0.0 ## how high the current move jumps
 var spin := 0.0 ## seconds left spinning
 var spin_to := Vector2i.ZERO
 var spin_up := false
@@ -22,17 +36,17 @@ var mood_t := 0.0
 var idle := 0.0
 var look := {}
 var name := ""
-var route := PackedInt32Array()
-var forced := -1 ## ice and belts keep pushing
+var route: Array = [] ## places to go, in a straight line each: [corner, height of the jump there or 0]
 var hidden := false
-var free_pos = null ## set while putting: stands off the grid
+var free_pos = null ## set while putting: stands beside the ball
 var pose := -1
 var swing := 0.0
 var pose_ang := 0.0
 var putt_at := Vector2.ZERO ## where the ball was
 var back := 0.0 ## how far the club is drawn back
 var on_sound := Callable()
-var on_arrive := Callable()
+var on_arrive := Callable() ## a new tile
+var on_fly := Callable() ## a jump begins
 var data := {} ## what a park golfer is about
 var asked := false
 var surefoot := false ## belts and pads don't move this one
@@ -41,32 +55,31 @@ var think := 1.0
 var bump_t := 0.0
 var gone := 0.0 ## seconds out of sight, inside a pipe
 func _init(l := {}, n := "") -> void: look = l if not l.is_empty() else Look.make(); name = n
-func put(t: Vector2i, d := -1) -> void: tile = t; from = Vector2(t) * 16.0; to = from; p = 1.0; route = []; forced = -1; hop = 0.0; gear = 0.0; if d >= 0: dir = d
+static func under(q: Vector2) -> Vector2i: return Vector2i(floori((q.x + MID.x) / 16.0), floori((q.y + MID.y) / 16.0))
+func set_down(q: Vector2) -> void: at = q; tile = under(q); from = q; to = q; p = 1.0; hop = 0.0; vel = Vector2.ZERO; rush = 0.0; push = 0.0; goal = null
+func put(t: Vector2i, d := -1) -> void: set_down(Vector2(t) * 16.0); route = []; if d >= 0: dir = d
 var pos: Vector2: ## the point between the feet
-	get: return free_pos if free_pos != null else from.lerp(to, p) + Vector2(8, 14)
+	get: return free_pos if free_pos != null else (from.lerp(to, p) if p < 1.0 else at) + Vector2(8, 14)
+var mid: Vector2: ## the middle of the feet, for reaching things
+	get: return at + MID
 var busy: bool:
 	get: return p < 1.0 or spin > 0.0
 func lift() -> float: return 4.0 * hop * p * (1.0 - p) if p < 1.0 else 0.0
 func say(s: String) -> void: if on_sound.is_valid(): on_sound.call(s)
 func feel(m: String, t := 0.9) -> void: mood = m; mood_t = t
-## Try to move one tile. Returns what is there.
-func go(world: World, d: int) -> int:
-	if busy or flat > 0.0: return World.BLOCK
-	dir = d; var r := world.step(tile.x, tile.y, d); var k: int = r[0]
-	if k == World.BLOCK or k == World.DOOR: gear = 0.0; return k
-	_move(tile + Vector2i(Hole.DX[d], Hole.DY[d]) * int(r[1]), 11.0 if k == World.HOP else 0.0)
-	if k == World.HOP: say("hop")
-	return k
-func _move(t: Vector2i, h: float, sp := 0.0) -> void:
-	from = Vector2(tile) * 16.0; to = Vector2(t) * 16.0; tile = t; p = 0.0; hop = h; foot = 1 - foot; speed = sp if sp > 0.0 else (CART[int(gear)] if riding else WALK)
-	var n := (to - from).length() / 16.0
-	if n > 1.5: speed = minf(speed, 7.0) / n * 1.5 if h > 0.0 else speed / n
-func fly(t: Vector2i, h: float, secs: float) -> void: _move(t, h, 1.0 / secs)
+func face(a: float) -> void: ## turn to any angle; the picture changes a little late so it doesn't flicker on diagonals
+	var d := dir
+	if absf(angle_difference(ANG[d], a)) > PI / 4 + 0.12: d = posmod(roundi(a / (PI / 2)) + 1, 4)
+	dir = d; head = a
+func fly(q: Vector2, h: float, secs: float) -> void:
+	from = at; to = q; p = 0.0; hop = h; rate = 1.0 / maxf(0.05, secs)
+	if on_fly.is_valid(): on_fly.call(q, h, secs)
 func zip(t: Vector2i) -> void: ## spin up, land somewhere else
-	spin = 0.9; spin_to = t; spin_up = true; route = []; forced = -1; say("zip")
+	spin = 0.9; spin_to = t; spin_up = true; route = []; vel = Vector2.ZERO; rush = 0.0; say("zip")
 func update(dt: float, world: World) -> void:
+	knock = -1; rolling = false
 	if mood_t > 0.0: mood_t -= dt
-	if flat > 0.0: flat -= dt
+	if flat > 0.0: flat -= dt; vel = Vector2.ZERO; rush = 0.0
 	if poof > 0.0: poof -= dt
 	if swing > 0.0: swing -= dt
 	if bump_t > 0.0: bump_t -= dt
@@ -77,39 +90,95 @@ func update(dt: float, world: World) -> void:
 		if spin <= 0.0: dir = 2
 		return
 	if p < 1.0:
-		p += dt * speed; idle = 0.0
-		if p >= 1.0:
-			p = 1.0; hop = 0.0
-			if riding: gear = minf(2.0, gear + 0.34)
-			_arrive(world)
-			if on_arrive.is_valid(): on_arrive.call()
+		p += dt * rate; idle = 0.0
+		if p >= 1.0: p = 1.0; hop = 0.0; at = to; tile = under(at); _arrive(world, true)
 		return
-	idle += dt
-	if idle > 0.12: gear = 0.0
-	if forced >= 0: var d := forced; forced = -1; go(world, d); return
-	if not route.is_empty():
-		var d := route[0]; route.remove_at(0)
-		if go(world, d) == World.BLOCK: route = []
-func _arrive(world: World) -> void:
+	if free_pos != null or flat > 0.0: return
+	if goal != null: _trail(dt)
+	elif not route.is_empty(): _follow(world, dt)
+	elif manual: _steer(world, dt)
+	if rolling: idle = 0.0
+	else: idle += dt; gait = 0.0
+func _moved(world: World) -> void:
+	var t := under(at)
+	if t != tile: tile = t; _arrive(world, false)
+# ---- your own steering
+func _steer(world: World, dt: float) -> void:
+	var s := world.surface(tile.x, tile.y); var m := minf(1.0, wish.length()); var want := Vector2.ZERO
+	if riding:
+		if m > 0.0: ## the nose swings round, slower the faster you go
+			var a := wish.angle(); face(rotate_toward(head, a, lerpf(15.0, 6.5, rush / DRIVE) * dt)); var off := absf(angle_difference(head, a)); var top := DRIVE * m * (1.0 - 0.6 * minf(1.0, off / 1.6))
+			rush = maxf(rush, 70.0 * m); rush = move_toward(rush, top, (170.0 if top > rush else 520.0) * dt)
+		else: rush = move_toward(rush, 0.0, 480.0 * dt)
+		want = Vector2.from_angle(head) * rush
+	elif m > 0.0: face(wish.angle()); want = wish.normalized() * WALK * lerpf(0.45, 1.0, m)
+	vel = vel.move_toward(want, (190.0 if s == Hole.ICE else 1500.0) * dt)
+	var d := vel * dt
+	if s >= Hole.BELT and s < Hole.BOOST: d += Vector2(Hole.DX[s - Hole.BELT], Hole.DY[s - Hole.BELT]) * 60.0 * dt
+	if d == Vector2.ZERO: push = 0.0; return
+	var was := at; var hit := Vector2i.ZERO; var n := ceili(maxf(absf(d.x), absf(d.y)) / 3.0)
+	for i in n: hit = _nudge(world, d / n)
+	var went := at - was; gait += went.length() / 16.0; rolling = m > 0.0 or went.length() > 8.0 * dt
+	if riding and hit != Vector2i.ZERO: rush = minf(rush, maxf(60.0, went.length() / dt)) ## scraping along slows you down
+	var u := wish.normalized(); var k := -1
+	if hit.x != 0 and absf(u.x) > 0.72 and signf(u.x) == hit.x: k = 1 if hit.x > 0 else 3
+	elif hit.y != 0 and absf(u.y) > 0.72 and signf(u.y) == hit.y: k = 2 if hit.y > 0 else 0
+	if k >= 0:
+		push += dt; knock = World.BLOCK
+		if k == 0: for x: float in [0.0, -6.0, 6.0]: if world.door(floori((mid.x + x) / 16.0), tile.y - 1): knock = World.DOOR; return
+		if push > 0.09: _hop(world, k)
+	else: push = 0.0
+	_moved(world)
+## Moves a little, one way at a time so you slide along things. Returns which ways were shut.
+func _nudge(world: World, v: Vector2) -> Vector2i:
+	var hit := Vector2i.ZERO; var stuck := not world.room_for(mid, BOX) ## someone stepped onto your toes: let you out
+	for ax in 2:
+		var d := Vector2(v.x, 0) if ax == 0 else Vector2(0, v.y)
+		if d == Vector2.ZERO: continue
+		var q := mid + d
+		if world.room_for(q, BOX) or stuck and world.stand(floori(q.x / 16.0), floori(q.y / 16.0)): at += d; continue
+		var side := Vector2(0, 1) if ax == 0 else Vector2(1, 0); var eased := false
+		if absf(v[1 - ax]) < absf(v[ax]) * 0.8: ## nearly past a corner: slip round it
+			for j in range(1, 8):
+				for e: float in [1.0, -1.0]:
+					if not eased and world.room_for(q + side * e * j, BOX) and world.room_for(mid + side * e, BOX): eased = true; at += side * e * minf(j, absf(v[ax]))
+				if eased: break
+		if not eased: hit[ax] = int(signf(v[ax]))
+	return hit
+func _hop(world: World, k: int) -> void: ## over a low wall or off a ledge
+	var r := world.step(tile.x, tile.y, k)
+	if r[0] != World.HOP: return
+	var u := Vector2(Hole.DX[k], Hole.DY[k]); var t := Vector2(tile + Vector2i(u) * int(r[1])) * 16.0; var q := t
+	if k % 2 == 0: q.x = at.x
+	else: q.y = at.y
+	if not world.room_for(q + MID, BOX): q = t
+	push = 0.0; say("hop"); fly(q, 11.0, clampf(at.distance_to(q) / 135.0, 0.2, 0.42))
+# ---- going somewhere without a thumb
+func _follow(world: World, dt: float) -> void:
+	rush = move_toward(maxf(rush, 70.0), DRIVE * 0.85, 170.0 * dt); var left := (rush if riding else WALK) * dt; rolling = true
+	while left > 0.0 and not route.is_empty():
+		var w: Array = route[0]; var v: Vector2 = w[0] - at
+		if w[1] > 0.0: route.pop_front(); face(v.angle()); say("hop"); fly(w[0], w[1], clampf(v.length() / 135.0, 0.2, 0.5)); return
+		var n := minf(left, v.length()); if v.length() > 0.5: face(v.angle())
+		var was := at; at = at.move_toward(w[0], n); left -= maxf(n, 0.01); gait += n / 16.0
+		if at.distance_to(w[0]) < 0.01: route.pop_front()
+		var t := under(at)
+		if t != tile and not world.stand(t.x, t.y): at = was; route = []; return ## somebody is in the way now
+		_moved(world); if p < 1.0: return
+	if route.is_empty(): vel = Vector2.ZERO
+func _trail(dt: float) -> void: ## glide to where the other phone says
+	var v: Vector2 = goal - at; var n := minf(v.length(), pace * dt); rolling = v.length() > 0.6; at = at.move_toward(goal, n); gait += n / 16.0; tile = under(at)
+# ---- what the ground does to you
+func _arrive(world: World, landed: bool) -> void:
 	var s := world.surface(tile.x, tile.y)
-	if s < 0 or surefoot: return
-	match s:
-		Hole.ICE:
-			if world.step(tile.x, tile.y, dir)[0] == World.FREE: forced = dir
-		Hole.JELLY:
-			for k in [4, 3, 2]:
-				var t = tile + Vector2i(Hole.DX[dir], Hole.DY[dir]) * k
-				if world.stand(t.x, t.y): say("boing"); fly(t, 30.0, 0.55); return
-		_:
-			if s >= Hole.BELT and s < Hole.BOOST: forced = s - Hole.BELT
-			elif s >= Hole.BOOST and s < Hole.RAMP:
-				var t := tile; var d := s - Hole.BOOST
-				for k in 4:
-					var n := t + Vector2i(Hole.DX[d], Hole.DY[d])
-					if not world.stand(n.x, n.y): break
-					t = n
-				if t != tile: dir = d; say("boost"); var n := (t - tile).length(); _move(t, 0.0, 14.0 * 1.0); speed = 14.0 / n
-			elif s >= Hole.RAMP and s < Hole.LEDGE and riding and dir == s - Hole.RAMP:
-				for k in [6, 5, 4, 3]:
-					var t = tile + Vector2i(Hole.DX[dir], Hole.DY[dir]) * k
-					if world.stand(t.x, t.y): say("jump"); fly(t, 26.0, 0.6); return
+	if s >= 0 and not surefoot:
+		var u := Vector2.from_angle(head)
+		if s == Hole.JELLY:
+			for k: float in [4.0, 3.0, 2.0]: if world.room_for(mid + u * 16.0 * k, BOX): say("boing"); route = []; fly(at + u * 16.0 * k, 30.0, 0.55); break
+		elif s >= Hole.BOOST and s < Hole.RAMP:
+			var b := Vector2(Hole.DX[s - Hole.BOOST], Hole.DY[s - Hole.BOOST]); var n := 0
+			while n < 16 and world.room_for(mid + b * 4.0 * (n + 1), BOX): n += 1
+			if n > 2: dir = s - Hole.BOOST; say("boost"); route = []; fly(at + b * 4.0 * n, 0.0, n * 4.0 / 224.0)
+		elif s >= Hole.RAMP and s < Hole.LEDGE and riding and not landed and absf(angle_difference(head, ANG[s - Hole.RAMP])) < 0.8:
+			for k: float in [6.0, 5.0, 4.0, 3.0]: if world.room_for(mid + u * 16.0 * k, BOX): say("jump"); route = []; fly(at + u * 16.0 * k, 26.0, 0.6); break
+	if on_arrive.is_valid(): on_arrive.call()

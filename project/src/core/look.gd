@@ -44,13 +44,14 @@ static func people(l: Dictionary) -> Texture2D:
 	_load(); var im := Image.create_empty(144, 24, false, Image.FORMAT_RGBA8)
 	for i in 9: _person(im, l, i, [0, 0, 1, 1, 2, 2, 0, 1, 2][i], i * 16, 0, 1 if i == 1 or i == 3 or i == 5 else 0)
 	_swap(im, l); _tex[k] = ImageTexture.create_from_image(im); return _tex[k]
-## 6 frames, 32x42: down x2, up x2, side x2
-static func cart(l: Dictionary) -> Texture2D:
-	var k := "c" + str(l.s, l.h, l.hc, l.sh, l.hat, l.hatc, l.paint)
+## One of sixteen sides, two frames of 40x50 next to each other. The cart's middle on the ground is at (20, 40)
+static func side(a: float) -> int: return posmod(roundi(a / (PI / 8)), 16)
+static func cart(l: Dictionary, q: int) -> Texture2D:
+	var k := "c" + str(l.s, l.h, l.hc, l.sh, l.hat, l.hatc, l.paint, "/", q)
 	if _tex.has(k): return _tex[k]
-	_load(); var im := Image.create_empty(192, 42, false, Image.FORMAT_RGBA8)
-	for i in 6:
-		var d := i / 2; im.blend_rect(_carts, Rect2i(i * 32, 0, 32, 40), Vector2i(i * 32, 2)); var m := Image.create_empty(16, 24, false, Image.FORMAT_RGBA8); _person(m, l, d * 2, d, 0, 0, 0); im.blend_rect(m, Rect2i(0, 0, 16, [18, 18, 20][d]), Vector2i(i * 32 + 8, [7, 7, 7][d] + i % 2)); im.blend_rect(_carts, Rect2i(i * 32, 40, 32, 40), Vector2i(i * 32, 2))
+	_load(); var im := Image.create_empty(80, 50, false, Image.FORMAT_RGBA8); var c := cos(q * PI / 8); var s := sin(q * PI / 8); var d := 2 if absf(s) < 0.5 else (0 if s > 0.0 else 1); var m := Image.create_empty(16, 24, false, Image.FORMAT_RGBA8); _person(m, l, d * 2, d, 0, 0, 0)
+	if d == 2 and c > 0.0: m.flip_x()
+	for f in 2: im.blend_rect(_carts, Rect2i(q * 40, f * 100, 40, 50), Vector2i(f * 40, 0)); im.blend_rect(m, Rect2i(0, 0, 16, 18), Vector2i(f * 40 + roundi(12.0 - 3.0 * c), roundi(13.0 - 1.35 * s) - f)); im.blend_rect(_carts, Rect2i(q * 40, f * 100 + 50, 40, 50), Vector2i(f * 40, 0))
 	_swap(im, l); _tex[k] = ImageTexture.create_from_image(im); return _tex[k]
 static func random(r: RandomNumberGenerator) -> Dictionary:
 	return make(r.randi() % 5, 1 + r.randi() % 5, [0, 1, 1, 2, 3, 4, 0][r.randi() % 7], r.randi() % 10, r.randi() % 4, [0, 0, 0, 1, 2, 3, 5][r.randi() % 7], r.randi() % 10, r.randi() % 8, 0)

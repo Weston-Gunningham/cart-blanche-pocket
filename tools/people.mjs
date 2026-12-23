@@ -104,47 +104,6 @@ export function person(S, { dir = 0, frame = 0, hair = 1, hat = 0, skin = ['#f2c
   at(0, bi, 0); at(1, dir, dy); if (hair && !(hat === 7)) at(2 + hair, dir, dy); if (hat) at(2 + HAIR.length + hat, dir, dy);
   [skin[0], skin[1], hc[0], hc[1], sh[0], sh[1], pa[0], pa[1], ha[0], ha[1]].forEach((c, i) => o.swap(key(i + 1), c)); return o;
 }
-// ---- carts: 32x40 cells. Row 0 is drawn behind the rider, row 1 in front. Columns: down, down2, up, up2, side, side2.
-export const KW = 32, KH = 40;
-export function cartSheet() {
-  const S = new Img(KW * 6, KH * 2);
-  const wheel = (o, x, y, f) => { o.oval(x, y, 4.4, 4.4, P.K).oval(x, y, 3, 3, '#3b4058').oval(x, y, 1.6, 1.6, P.W); o.set(x + (f ? 1 : -1), y + (f ? -1 : 1), P.G); };
-  const roof = (o, x, w, y) => { o.rect(x + 1, y, w - 2, 5, P.K).rect(x, y + 1, w, 3, P.K).rect(x + 1, y + 1, w - 2, 2, P.w).rect(x + 1, y + 3, w - 2, 1, P.v); o.hl(x + 3, x + w - 5, y + 1, '#ffffff'); };
-  for (const f of [0, 1]) {
-    const b = f; // body bounces one pixel, wheels stay down
-    { // facing down
-      const A = new Img(KW, KH), B = new Img(KW, KH);
-      A.rect(5, 8 + b, 22, 18, P.K).rect(7, 8 + b, 18, 17, '#8fd3e8').dither(7, 8 + b, 18, 17, '#b8ecf4').rect(8, 19 + b, 16, 7, '#4a3f5c');
-      roof(B, 3, 26, 2 + b); B.vl(5, 7 + b, 26, P.K).vl(26, 7 + b, 26, P.K).vl(6, 7 + b, 25, P.W).vl(25, 7 + b, 25, P.W);
-      for (const x of [4, 22]) B.rect(x, 31, 6, 9, P.K).rect(x + 1, 32, 4, 7, '#3b4058').hl(x + 1, x + 4, 34 + f, P.G).hl(x + 1, x + 4, 37 + f - 1, P.G);
-      B.rect(4, 26 + b, 24, 10, P.K).rect(5, 25 + b, 22, 10, P.K).rect(6, 26 + b, 20, 8, P.v).rect(6, 26 + b, 20, 2, P.L).rect(6, 32 + b, 20, 2, P.V);
-      B.rect(7, 28 + b, 4, 4, P.K).rect(8, 29 + b, 2, 2, P.y).rect(21, 28 + b, 4, 4, P.K).rect(22, 29 + b, 2, 2, P.y); B.rect(13, 29 + b, 6, 3, P.K).hl(14, 17, 30 + b, P.W); B.rect(5, 34 + b, 22, 2, P.W).box(4, 34 + b, 24, 3, P.K);
-      S.blit(A, KW * f, 0).blit(B, KW * f, KH);
-    }
-    { // facing up
-      const A = new Img(KW, KH), B = new Img(KW, KH);
-      A.rect(5, 8 + b, 22, 18, P.K).rect(7, 8 + b, 18, 17, '#8fd3e8').dither(7, 8 + b, 18, 17, '#b8ecf4');
-      for (const x of [4, 22]) B.rect(x, 31, 6, 9, P.K).rect(x + 1, 32, 4, 7, '#3b4058').hl(x + 1, x + 4, 34 + f, P.G).hl(x + 1, x + 4, 36 + f, P.G);
-      roof(B, 3, 26, 2 + b); B.vl(5, 7 + b, 26, P.K).vl(26, 7 + b, 26, P.K).vl(6, 7 + b, 25, P.W).vl(25, 7 + b, 25, P.W);
-      B.rect(6, 21 + b, 20, 5, P.K).rect(7, 22 + b, 18, 3, '#f0e2c0').hl(7, 24, 24 + b, '#c9b48a');
-      B.rect(4, 26 + b, 24, 10, P.K).rect(5, 25 + b, 22, 10, P.K).rect(6, 26 + b, 20, 8, P.v).rect(6, 26 + b, 20, 1, P.L).rect(6, 32 + b, 20, 2, P.V).rect(6, 28 + b, 3, 3, P.e).rect(23, 28 + b, 3, 3, P.e);
-      B.rect(11, 22 + b, 9, 15, P.K).rect(12, 25 + b, 7, 11, '#a86a42').rect(12, 25 + b, 2, 11, '#c98a5a').hl(12, 18, 28 + b, '#5b3a29').hl(12, 18, 33 + b, '#5b3a29'); B.line(13, 23 + b, 12, 16 + b, P.G).line(15, 23 + b, 15, 14 + b, P.G).line(17, 23 + b, 19, 17 + b, P.G); B.rect(10, 15 + b, 3, 3, P.K).set(11, 16 + b, P.W).rect(14, 12 + b, 4, 3, P.K).hl(15, 16, 13 + b, P.W).rect(18, 15 + b, 4, 3, P.K).hl(19, 20, 16 + b, P.e);
-      S.blit(A, KW * (2 + f), 0).blit(B, KW * (2 + f), KH);
-    }
-    { // facing left
-      const A = new Img(KW, KH), B = new Img(KW, KH);
-      A.line(24, 26, 28, 12 + b, P.G).line(26, 26, 30, 15 + b, P.G).rect(26, 9 + b, 4, 4, P.K).rect(27, 10 + b, 2, 2, P.W); A.rect(23, 17 + b, 4, 12, P.K).rect(24, 18 + b, 2, 10, '#f0e2c0');
-      B.rect(12, 28 + b, 16, 3, P.K); wheel(B, 8, 35, f); wheel(B, 24, 35, f);
-      B.poly([[1, 28 + b], [4, 25 + b], [11, 24 + b], [12, 31 + b], [18, 31 + b], [19, 27 + b], [30, 27 + b], [31, 34 + b], [29, 34 + b], [27, 31 + b], [21, 31 + b], [19, 35 + b], [13, 35 + b], [11, 31 + b], [5, 31 + b], [3, 34 + b], [1, 34 + b]], P.K);
-      B.poly([[2, 29 + b], [5, 26 + b], [10, 25 + b], [11, 30 + b], [5, 30 + b], [3, 33 + b], [2, 33 + b]], P.v).hl(5, 9, 26 + b, P.L).hl(3, 6, 29 + b, P.V).rect(13, 32 + b, 6, 2, P.V).rect(20, 28 + b, 10, 3, P.v).hl(20, 29, 28 + b, P.L).rect(28, 30 + b, 2, 3, P.V).rect(1, 28 + b, 2, 2, P.y);
-      wheel(B, 8, 35, f); wheel(B, 24, 35, f);
-      B.line(9, 25 + b, 11, 19 + b, P.K).rect(10, 18 + b, 3, 2, P.K); // steering wheel
-      roof(B, 3, 27, 2 + b); B.line(6, 7 + b, 4, 25 + b, P.K).line(7, 7 + b, 5, 25 + b, P.W).vl(27, 7 + b, 18 + b, P.K).vl(26, 7 + b, 17 + b, P.W);
-      S.blit(A, KW * (4 + f), 0).blit(B, KW * (4 + f), KH);
-    }
-  }
-  return S;
-}
 // Balls: 12x12, four roll frames across, one row per design. dex order is the collection order.
 const D = (n, a, b, pat, hint) => ({ n, a, b, pat, hint });
 export const BALLS = [
@@ -181,8 +140,4 @@ export function ballSheet() {
     S.blit(o, f * 12, r * 12);
   } });
   return S;
-}
-export function rider(S, K, d, f, q) {
-  const o = new Img(KW, KH + 2), at = (r) => o.blit(K, 0, 2, { sx: (d * 2 + f) * KW, sy: r * KH, w: KW, h: KH }); at(0); o.blit(person(S, { ...q, dir: d, frame: 0 }), 8, [6, 6, 5][d] + f + 2 - 1, { h: [18, 18, 20][d] }); at(1);
-  [q.pt[0], q.pt[1], q.pt[2]].forEach((c, i) => o.swap(key(11 + i), c)); return o;
 }

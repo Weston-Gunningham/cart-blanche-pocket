@@ -54,9 +54,12 @@ func stance(ang: float, back := 0.0) -> void: ## stand at the ball, ready to hit
 	var b := at(); walker.free_pos = b + Vector2(n.x * 13.0, n.y * 9.0 + 6.0); walker.pose = 0; walker.pose_ang = ang; walker.back = back; walker.putt_at = b; walker.dir = (3 if n.x > 0.0 else 1) if absf(n.x) > 0.72 else 2
 func unstance() -> void:
 	if walker.free_pos == null: return
-	walker.free_pos = null; walker.pose = -1; walker.back = 0.0
-	walker.put(world.near_tile(walker.putt_at + Vector2(0, 10)), walker.dir)
-func unstance_here() -> void: walker.put(world.near_tile(walker.pos), walker.dir); walker.free_pos = null; walker.pose = -1; walker.back = 0.0
+	_down(walker.putt_at + Vector2(0, 10))
+func unstance_here() -> void: _down(walker.pos)
+func _down(other: Vector2) -> void: ## stand right where the stance was, or as near as there is room
+	var q := walker.pos - Vector2(8, 14); var d := walker.dir; walker.free_pos = null; walker.pose = -1; walker.back = 0.0
+	if world.room_for(q + Walker.MID, Walker.BOX): walker.set_down(q); walker.route = []
+	else: walker.put(world.near_tile(other), d)
 ## Computer players: get to the ball, think, swing. Returns [angle, power] on the frame of the shot.
 func act(dt: float, clock: float, usec: int) -> Array:
 	if walker.back < 0.0: walker.back = minf(0.0, walker.back + dt * 1.2)
@@ -74,7 +77,7 @@ func act(dt: float, clock: float, usec: int) -> Array:
 			if turbo: walker.put(t)
 			elif far > 26.0: walker.zip(t)
 			else:
-				walker.route = world.path(walker.tile, t)
+				walker.route = world.path(walker.at, t)
 				if walker.route.is_empty() and t != walker.tile: walker.zip(t)
 				elif t == walker.tile: stance(PI * -0.5)
 		return []

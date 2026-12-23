@@ -15,7 +15,7 @@ window/size/viewport_width=234
 window/size/viewport_height=416
 window/size/window_width_override=468
 window/size/window_height_override=832
-window/stretch/mode="viewport"
+window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/stretch/scale_mode="integer"
 window/handheld/orientation=6
@@ -31,7 +31,6 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.1, 0.11, 0.17, 1)
-2d/snap/snap_2d_transforms_to_pixel=true
 
 [physics]
 

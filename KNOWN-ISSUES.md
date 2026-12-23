@@ -3,6 +3,7 @@
 | Gap | Detail |
 |---|---|
 | Never tried on a real phone | Checked at phone sizes on a computer, with pretend fingers. Touch feel, heat and frame rate are unknown |
+| Browser bars on an iPhone | Safari does not let a web page hide them. Add to Home Screen does. Not tried on a real one |
 | Sound never heard by a person | It plays, and tunes repeat. Whether it sounds good is unknown |
 | Online tested on one computer only | Two real copies plus a pretend host. A full round with three or four people, or on different networks, is untested |
 | First load is about 10 MB | The Godot engine is most of it. The first game is about 1 MB |

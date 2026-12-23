@@ -3,7 +3,7 @@ extends Node2D
 var world: World
 var scene: Scene
 var ui: UI
-var deck: Deck
+var ctl: Controls
 var sfx: Sfx
 var net := Net.new()
 var me: Walker
@@ -23,7 +23,11 @@ var held_for := 0.0
 var dragging := false
 var armed := true ## may take a stance; false right after stepping away
 var rode := false
-var turn_wait := 0.0
+var lead := Vector2.ZERO ## the camera looks a little ahead of a fast cart
+var seen_at := Vector2.ZERO
+var px := 1 ## screen dots to one of ours
+var in_taker := false
+const NONE := Vector2i(-99, -99)
 var region := -1
 var npcs: Array = [] ## Walkers with .data
 var gifts := {}
@@ -48,11 +52,11 @@ var shots_seen := 0
 func _ready() -> void:
 	Save.load_all(); get_tree().auto_accept_quit = true
 	world = World.new(); add_child(world); scene = Scene.new(); scene.setup(world); add_child(scene)
-	var top := CanvasLayer.new(); add_child(top); ui = UI.new(); top.add_child(ui); deck = Deck.new(); top.add_child(deck); sfx = Sfx.new(); add_child(sfx); ui.sfx = sfx; ui.parts = scene.part; ui.deck = deck; ui.hud = hud
-	deck.key.connect(_key); deck.touched.connect(_touched); deck.dragged.connect(_dragged); deck.lifted.connect(_lifted)
+	var top := CanvasLayer.new(); add_child(top); ui = UI.new(); top.add_child(ui); ctl = Controls.new(); top.add_child(ctl); sfx = Sfx.new(); add_child(sfx); ui.sfx = sfx; ui.parts = scene.part; ui.ctl = ctl; ui.hud = hud
+	ctl.key.connect(_key); ctl.tapped.connect(_tapped); ctl.pulled.connect(_pulled); ctl.let_go.connect(_let_go); ctl.slid.connect(ui.slide)
 	for id in World.IDS: for v in FileAccess.get_file_as_string("res://data/par/%s.txt" % id).split(" ", false): pars.append(v.to_int())
 	while pars.size() < 90: pars.append(2)
-	me = Walker.new(Save.d.look, Save.d.name); me.on_sound = _me_sound; me.on_arrive = _arrived; my = Golfer.new(world, "me", Save.d.name, Save.d.look, me); scene.me = me
+	me = Walker.new(Save.d.look, Save.d.name); me.on_sound = _me_sound; me.on_arrive = _arrived; me.on_fly = _flew; me.manual = true; my = Golfer.new(world, "me", Save.d.name, Save.d.look, me); scene.me = me
 	_people(); var at: Array = Save.d.at; var t := Vector2i(world.info.town[0], int(world.info.town[1]) + 5); if at.size() == 2 and world.stand(int(at[0]), int(at[1])) and int(at[1]) < int(world.info.h0): t = Vector2i(int(at[0]), int(at[1]))
 	me.put(t, 2); me.riding = Save.d.ride and Save.d.name != ""; cam = me.pos; get_window().size_changed.connect(_fit, CONNECT_DEFERRED); _fit(); net.message.connect(_message); net.joined.connect(_joined); net.left.connect(_left); net.opened.connect(_opened); net.failed.connect(_failed)
 	if OS.has_feature("web"): link_room = str(JavaScriptBridge.eval("(new URLSearchParams(location.search).get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4)", true))
@@ -63,11 +67,13 @@ func _ready() -> void:
 	_dev()
 func _me_sound(s: String) -> void: sfx.play(s)
 func _fit() -> void: ## whole-number pixels, about 15 tiles across on a phone
-	var w := get_window(); var s := Vector2(w.size); var k := maxi(1, roundi(s.x / 226.0)) if s.y > s.x * 1.15 else clampi(roundi(s.y / 250.0), 1, maxi(1, int(s.x / 420.0))); var z := Vector2i(maxi(120, int(s.x / k)), maxi(120, int(s.y / k))); if w.content_scale_size != z: w.content_scale_size = z
+	var w := get_window(); var s := Vector2(w.size); px = maxi(1, roundi(s.x / 226.0)) if s.y > s.x * 1.15 else clampi(roundi(s.y / 250.0), 1, maxi(1, int(s.x / 420.0))); var z := Vector2i(maxi(120, int(s.x / px)), maxi(120, int(s.y / px))); if w.content_scale_size != z: w.content_scale_size = z
 	_lay.call_deferred()
-func _lay() -> void: picture = deck.layout(get_viewport_rect().size); _fence()
-var fenced := ""
-func _fence() -> void: fenced = deck.mode; ui.whole = picture; ui.off = 98.0 if deck.mode == "over" else 0.0; ui.area = Rect2(0, 0, picture.size.x - ui.off * 2.0 - (8.0 if ui.off > 0.0 else 0.0), picture.size.y)
+func _lay() -> void: ## the picture fills the screen; menus and buttons keep clear of a notch or a home bar
+	picture = Rect2(Vector2.ZERO, get_viewport_rect().size); var e := [0.0, 0.0, 0.0, 0.0]; scene.px = px
+	if OS.has_feature("web"): var q := str(JavaScriptBridge.eval("window.edges?edges():''", true)).split(","); if q.size() == 4: for i in 4: e[i] = ceilf(q[i].to_float() / px)
+	var r := Rect2(e[3], e[0], picture.size.x - e[1] - e[3], picture.size.y - e[0] - e[2]); ctl.set_size(picture.size, r); ui.whole = picture; ui.off = r.position; ui.area = Rect2(Vector2.ZERO, r.size); ui.row = 22.0 if ctl.thumbs or picture.size.y > picture.size.x else 15.0
+
 func _people() -> void:
 	var r := RandomNumberGenerator.new(); r.seed = 41; var n := 0
 	for q in world.info.npcs:
@@ -92,17 +98,16 @@ func _people() -> void:
 
 # ---- every frame
 func _process(dt: float) -> void:
-	dt = minf(dt, 0.1); clock = Time.get_ticks_usec() / 1e6 * speed + net.offset; net.poll(dt); ui.deck = deck
-	_steer(dt); me.update(dt, world)
+	dt = minf(dt, 0.1); clock = Time.get_ticks_usec() / 1e6 * speed + net.offset; net.poll(dt); _steer(); me.update(dt, world); _after(dt)
 	for w: Walker in npcs: if absf(w.tile.x - me.tile.x) < 26 and absf(w.tile.y - me.tile.y) < 26: _npc(w, dt)
 	for id in peers: _peer(peers[id], dt)
 	if round:
 		for p in round.players: if p != my and not p.remote: p.walker.update(dt, world)
 		round.update(dt)
 	if auto != "": _auto(dt)
-	_putt(dt); _hurt(); _camera(dt); _hints()
+	_putt(dt); _hurt(); _camera(dt); _buttons()
 	scene.clock = clock; scene.tick(dt); scene.aim = {"pos": my.at(), "ang": aim, "pow": power if meter >= 0.0 or dragging else 0.35} if mode == "putt" and my.ball and not my.moving else {}
-	scene.room = _room() if room_name != "" else Rect2(); scene.names_off = mode == "putt"; scene.ghost = me.pos if mode != "watch" else Vector2(-999, -999); scene.golfers = round.players if round else []; var seen := picture.size; scene.view = Rect2(cam - seen * 0.5, seen); world.look_at_rect(scene.view.grow(2.0), clock); position = (picture.position + picture.size * 0.5 - cam).round()
+	scene.room = _room() if room_name != "" else Rect2(); scene.yard = clampi(region, 0, 5); scene.names_off = mode == "putt"; scene.ghost = me.pos if mode != "watch" else Vector2(-999, -999); scene.golfers = round.players if round else []; var seen := picture.size; scene.view = Rect2(cam - seen * 0.5, seen); world.look_at_rect(scene.view.grow(2.0), clock); position = scene.snug(picture.size * 0.5 - cam)
 	var near: Array = [me] if mode != "title" else []
 	for w: Walker in npcs: if scene.view.grow(40.0).has_point(w.pos): near.append(w)
 	for id in peers: near.append(peers[id].walker)
@@ -112,32 +117,42 @@ func _process(dt: float) -> void:
 	save_t += dt; if save_t > 12.0 and mode != "title" and Save.d.name != "" and room_name == "": save_t = 0.0; Save.d.at = [me.tile.x, me.tile.y]; Save.d.ride = me.riding; Save.store()
 var can: bool: ## are you in control?
 	get: return locked == 0 and not ui.busy() and mode != "title"
-func _steer(dt: float) -> void:
-	if not can or mode == "putt" or me.busy or me.flat > 0.0 or me.forced >= 0: return
-	var d := deck.dir
-	if d < 0: turn_wait = 0.0; if not me.route.is_empty() or me.free_pos != null: return
-	if d < 0: return
-	me.route = []
+func _steer() -> void: ## the thumb, or the arrows, any direction
+	me.wish = Vector2.ZERO; ctl.aiming = mode == "putt" and can; ctl.panel = ui.busy() or mode == "title"
+	if not can or mode == "putt" or me.flat > 0.0: return
+	var v := ctl.stick
+	if v == Vector2.ZERO: return
+	me.route = []; want_tile = NONE
 	if mode == "watch": _to_walk()
-	if me.dir != d and me.idle > 0.05 and turn_wait <= 0.0 and not me.riding: me.dir = d; turn_wait = 0.1; _tell_step(); return
-	if turn_wait > 0.0: turn_wait -= dt; if turn_wait > 0.0: return
-	var r := me.go(world, d); turn_wait = 0.0; armed = armed or me.p < 1.0 and not _by_ball()
-	if r == World.DOOR: enter(doors.get(me.tile + Vector2i(0, -1), ""))
-	elif r == World.BLOCK:
-		if me.bump_t <= 0.0: me.bump_t = 0.45; sfx.play("tick", 0.5, 0.5)
-	else: _tell_step()
-func _arrived() -> void: ## you finished a step
-	steps += 1; _tell_step(true); var t := me.tile; var v := world.walk[t.y * world.w + t.x]; var hi := world.hole_ix(t.x, t.y)
+	me.wish = v
+func _after(dt: float) -> void: ## what came of this frame's walking
+	if me.knock == World.DOOR: enter(doors.get(me.tile + Vector2i(0, -1), doors.get(me.tile + Vector2i(-1, -1), doors.get(me.tile + Vector2i(1, -1), "")))); return
+	if me.knock == World.BLOCK and me.bump_t <= 0.0 and me.push > 0.05 and me.push < 0.2: me.bump_t = 0.5; sfx.play("tick", 0.5, 0.5)
+	if me.rolling:
+		tell_t -= dt; told = false
+		if tell_t <= 0.0: tell_t = 0.1; _tell_step()
+	elif not told: told = true; _tell_step()
+	if me.free_pos != null or me.busy: return
+	_takers()
+	if want_tile != NONE and me.route.is_empty(): var t := want_tile; want_tile = NONE; if can: _use(t); return
+	if mode == "walk" and can:
+		if not _by_ball(): armed = true
+		elif armed and round and me.flat <= 0.0: take_stance()
+var tell_t := 0.0
+var told := true
+func _takers() -> void: ## pipes, portals, cannons
+	var hi := world.hole_ix(me.tile.x, me.tile.y); var c := me.mid - Vector2(world.pos[hi]) * 16.0 if hi >= 0 else Vector2.ZERO; var o = null
+	if hi >= 0: for q in world.holes[hi].takers: if q.kind != "loop" and q.has_b and c.distance_to(q.a) < 11.0 and (q.kind != "gey" or q.live(clock)): o = q; break
+	if o == null: in_taker = false; return
+	if in_taker or locked > 0: return
+	in_taker = true; var n := Vector2(world.near_tile(Vector2(world.pos[hi]) * 16.0 + o.b)) * 16.0
+	if Walker.under(n) == me.tile: return
+	me.route = []; want_tile = NONE; sfx.play(o.kind)
+	if o.kind == "cannon" or o.kind == "gey": me.fly(n, 46.0, 1.0); scene.puff(me.pos, 12, [Color.WHITE, Color("d8dcea")], 50.0, 70.0, 3.0)
+	else: me.gone = 0.42; me.fly(n, 0.0, 0.45)
+func _arrived() -> void: ## onto a new tile
+	steps += 1; var t := me.tile; var v := world.walk[t.y * world.w + t.x]; var hi := world.hole_ix(t.x, t.y)
 	if v == 7 and hi < 0 and t.y >= int(world.info.h0) and locked == 0: leave_room(); return
-	if hi >= 0:
-		var c := Vector2(t - world.pos[hi]) * 16.0 + Vector2(8, 8)
-		for o in world.holes[hi].takers:
-			if o.kind == "loop" or not o.has_b or c.distance_to(o.a) > 11.0 or (o.kind == "gey" and not o.live(clock)): continue
-			var n := world.near_tile(Vector2(world.pos[hi]) * 16.0 + o.b); if n == t: continue
-			me.route = []; sfx.play(o.kind)
-			if o.kind == "cannon" or o.kind == "gey": me.fly(n, 46.0, 1.0); scene.puff(me.pos, 12, [Color.WHITE, Color("d8dcea")], 50.0, 70.0, 3.0)
-			else: me.fly(n, 0.0, 0.45); me.gone = 0.42
-			return
 	if room_name == "":
 		var r := world.region(t.x, t.y)
 		if r != region:
@@ -147,15 +162,11 @@ func _arrived() -> void: ## you finished a step
 			sfx.play("rustle", 1.0, randf_range(0.8, 1.2)); scene.puff(me.pos, 2, [Color("2f8a3f"), Color("5cc45a")], 26.0, 40.0, 2.0, 0.4); calm -= 1
 			if can and calm <= 0 and round == null and not net.on and randf() < (0.055 if me.riding else 0.09): _wild(r); return
 	if can and round == null and not net.on: _spotted()
-	if mode == "walk" and can: _stance_if_near()
 func _by_ball() -> bool: return my.ball != null and my.ball.st == Ball.REST and not my.fin and my.lost <= 0.0 and my.near(my.at())
-func _stance_if_near() -> void:
-	if round == null or my.ball == null or not _by_ball(): armed = true; return
-	if not armed or me.busy or me.forced >= 0 or me.flat > 0.0: return
-	take_stance()
+
 func take_stance() -> void:
 	me.route = []; rode = me.riding; if me.riding: me.riding = false; me.poof = 0.35; sfx.play("poof")
-	mode = "putt"; meter = -1.0; power = 0.0; dragging = false; aim = my.world.nav(my.hole).lead(my.ball.x, my.ball.y); my.stance(aim); sfx.play("sel", 0.6); _tell_aim(true)
+	me.wish = Vector2.ZERO; me.vel = Vector2.ZERO; me.rush = 0.0; mode = "putt"; meter = -1.0; power = 0.0; dragging = false; aim = my.world.nav(my.hole).lead(my.ball.x, my.ball.y); my.stance(aim); sfx.play("sel", 0.6); _tell_aim(true)
 func _to_walk() -> void:
 	mode = "walk"; my.unstance(); meter = -1.0; dragging = false; if rode: me.riding = true; me.poof = 0.35; rode = false
 	_tell_step()
@@ -168,23 +179,24 @@ func _hurt() -> void: ## big moving things on holes
 	var hi := world.hole_ix(me.tile.x, me.tile.y); if hi < 0: return
 	var p := me.pos - Vector2(0, 6) - Vector2(world.pos[hi]) * 16.0
 	for o in world.holes[hi].solids:
-		if (o.kind == "move" or o.kind == "swing") and o.pos(clock).distance_to(p) < o.r + 4.0: me.flat = 0.9; me.route = []; me.forced = -1; sfx.play("squash"); scene.puff(me.pos, 8, [Color.WHITE, Color("ffd23f")]); scene.word(me.pos - Vector2(0, 14), "SPLAT!"); return
+		if (o.kind == "move" or o.kind == "swing") and o.pos(clock).distance_to(p) < o.r + 4.0: me.flat = 0.9; me.route = []; want_tile = NONE; sfx.play("squash"); scene.puff(me.pos, 8, [Color.WHITE, Color("ffd23f")]); scene.word(me.pos - Vector2(0, 14), "SPLAT!"); return
 func _camera(dt: float) -> void:
-	var want := me.pos - Vector2(0, 10); var k := 1.0
+	var low := Vector2(0, picture.size.y * 0.05) if picture.size.y > picture.size.x else Vector2.ZERO; var want := me.pos - Vector2(0, 10) + low; var soft := 9.0
 	if mode == "title":
-		title_t += dt; var h: int = [2, 17, 21, 38, 54, 72][int(title_t / 9.0) % 6]; var u := fmod(title_t, 9.0) / 9.0; var hh := world.holes[h]; want = Vector2(world.pos[h]) * 16.0 + Vector2(hh.w * 8.0 - 60.0 + u * 120.0, hh.h * 8.0 + 30.0 - u * 60.0); cam = want; return
-	if room_name != "":
-		var r := _room(); var free := (r.size - picture.size + Vector2(48, 48)).max(Vector2.ZERO) * 0.5; want = want.clamp(r.get_center() - free, r.get_center() + free)
+		title_t += dt; var h: int = [2, 17, 21, 38, 54, 72][int(title_t / 9.0) % 6]; var u := fmod(title_t, 9.0) / 9.0; var hh := world.holes[h]; cam = Vector2(world.pos[h]) * 16.0 + Vector2(hh.w * 8.0 - 60.0 + u * 120.0, hh.h * 8.0 + 30.0 - u * 60.0); seen_at = me.pos; return
 	if mode == "putt" and my.ball:
-		var hh := world.holes[my.hole]; var b := my.at(); var cup := Vector2(world.pos[my.hole]) * 16.0 + hh.cup; var h := picture.size * 0.5 - Vector2(38, 44); peek = move_toward(peek, 1.0 if deck.is_held("up") and meter < 0.0 else 0.0, dt * 3.0); var m := (b + cup) * 0.5; want = Vector2(clampf(m.x, b.x - h.x, b.x + h.x), clampf(m.y, b.y - h.y, b.y + h.y)); want = want.lerp(cup, peek); k = 1.0 - exp(-dt * 7.0)
-	elif mode == "watch" and my.ball: want = my.at(); k = 1.0 - exp(-dt * 8.0)
+		var hh := world.holes[my.hole]; var b := my.at(); var cup := Vector2(world.pos[my.hole]) * 16.0 + hh.cup; var h := picture.size * 0.5 - Vector2(38, 60); peek = move_toward(peek, 1.0 if ctl.peeking and meter < 0.0 and not dragging else 0.0, dt * 3.0); var m := (b + cup) * 0.5; want = Vector2(clampf(m.x, b.x - h.x, b.x + h.x), clampf(m.y, b.y - h.y, b.y + h.y)) + low * 0.5; want = want.lerp(cup, peek); soft = 7.0
+	elif mode == "watch" and my.ball: want = my.at() + low * 0.5; soft = 8.0
 	elif me.spin > 0.0 and me.spin_up: want = cam
-	elif cam.distance_to(want) > 3.0 and not me.busy: k = 1.0 - exp(-dt * 9.0)
-	elif cam.distance_to(want) > 14.0: k = 1.0 - exp(-dt * 11.0)
+	elif room_name != "":
+		var r := _room(); var free := (r.size - picture.size + Vector2(48, 48)).max(Vector2.ZERO) * 0.5; want = want.clamp(r.get_center() - free, r.get_center() + free); lead = Vector2.ZERO
+	else: ## stay with the walker exactly, and let anything else catch up softly
+		lead = lead.lerp(me.vel * 0.24 if me.riding else Vector2.ZERO, 1.0 - exp(-dt * 2.6)); want += lead; var d := me.pos - seen_at
+		if d.length() < 40.0: cam += d
+	seen_at = me.pos
 	if cam.distance_to(want) > 700.0: cam = want
-	else: cam = cam.lerp(want, k)
-	if absf(cam.x - want.x) < 0.6 and absf(cam.y - want.y) < 0.6: cam = want
-
+	else: cam = cam.lerp(want, 1.0 - exp(-dt * soft))
+	if cam.distance_to(want) < 0.15: cam = want
 func _room() -> Rect2: var r: Dictionary = world.info.rooms[room_name]; return Rect2(int(r.x) * 16, int(r.y) * 16, int(r.w) * 16, int(r.h) * 16)
 
 # ---- hitting mode
@@ -201,11 +213,11 @@ func _putt(dt: float) -> void:
 	if mode != "putt": return
 	if my.ball == null or my.fin or my.moving: return
 	if can and not dragging and meter < 0.0:
-		var d := deck.dir; if d == 1 or d == 3: turn_v = minf(2.4, turn_v + dt * 2.6); aim += (turn_v if d == 1 else -turn_v) * dt
+		var d := ctl.dir; if d == 1 or d == 3: turn_v = minf(2.4, turn_v + dt * 2.6); aim += (turn_v if d == 1 else -turn_v) * dt
 		else: turn_v = 0.22
 	if meter >= 0.0:
 		meter += dt; var m := pingpong(meter / 1.15, 1.0); power = 0.03 + 0.97 * pow(m, 1.35)
-		if deck.is_held("A"): held_for += dt
+		if ctl.is_held("A"): held_for += dt
 		elif held_for > 0.28: strike(); return
 		else: held_for = -99.0
 	my.stance(aim, power if meter >= 0.0 or dragging else 0.0); aim_t -= dt; if aim_t <= 0.0: aim_t = 0.2; _tell_aim(false)
@@ -215,49 +227,58 @@ var aim_t := 0.0
 func strike() -> void:
 	var p := clampf(power, 0.02, 1.0); meter = -1.0; dragging = false; my.shoot(aim, p, clock); me.back = -0.45; mode = "watch"; watch_t = 0.0; sfx.play("hit", 0.5 + p * 0.5, 1.15 - p * 0.3); scene.puff(my.at(), 3 + int(p * 6.0), [Color.WHITE, Color("cdeeb0")], 40.0 * p + 10.0, 50.0 * p + 10.0); shots_seen += 1
 	net.send({"k": "h", "i": round.i, "n": my.strokes, "x": my.ball.x, "y": my.ball.y, "a": aim, "p": p, "t": clock})
-func _touched(p: Vector2) -> void:
-	if ui.busy() or mode == "title": return
-	if mode == "putt" and locked == 0 and meter < 0.0: dragging = false; power = 0.0
-func _dragged(p: Vector2, from: Vector2) -> void:
+
+func _pulled(p: Vector2, from: Vector2) -> void: ## back like a slingshot
 	if mode != "putt" or not can or meter >= 0.0 or my.moving: return
 	var v := from - p; if v.length() > 7.0: dragging = true; aim = v.angle(); power = pow(clampf((v.length() - 7.0) / minf(110.0, picture.size.y * 0.36), 0.0, 1.0), 1.25)
 	else: power = 0.0
-func _lifted(p: Vector2, _from: Vector2, far: bool) -> void:
+func _let_go() -> void:
+	if mode == "putt" and can and dragging and power > 0.015: strike()
+	dragging = false; power = 0.0
+func _tapped(p: Vector2) -> void:
 	if ui.busy(): ui.tap(p); return
 	if mode == "title": start_game(); return
-	if not can: return
-	if mode == "putt":
-		if dragging and power > 0.015: strike()
-		dragging = false; power = 0.0
+	if not can or mode == "putt": return
+	if mode == "watch":
+		if not my.moving: _to_walk()
 		return
-	if far: return
-	if mode == "watch": _to_walk()
-	var q := cam + p - picture.position - picture.size * 0.5; var t := Vector2i(int(q.x) / 16, int(q.y) / 16); if absf(p.x - picture.size.x / 2.0) < 14.0 and absf(p.y - picture.size.y / 2.0) < 18.0: _key("A"); return
-	if my.ball and round and my.ball.st == Ball.REST and not my.fin and q.distance_to(my.at()) < 14.0: t = world.near_tile(my.at() + Vector2(0, 8)); armed = true
-	want_tile = t if world.taken.has(t) or signs.has(t) or props_at.has(t) or doors.has(t) else Vector2i(-1, -1)
-	if doors.has(t) or not world.stand(t.x, t.y):
-		var b := Vector2i(-1, -1)
-		for d in [Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1)]: if world.stand(t.x + d.x, t.y + d.y): b = t + d; break
-		if b.x < 0: return
-		if b == me.tile: _face(want_tile); return
-		t = b
-	me.route = world.path(me.tile, t); if me.route.is_empty(): sfx.play("no", 0.5)
-	else: scene.puff(Vector2(t) * 16.0 + Vector2(8, 8), 4, [Color("ffd23f")], 20.0, 30.0)
-var want_tile := Vector2i(-1, -1)
-func _face(t: Vector2i) -> void:
-	want_tile = Vector2i(-1, -1); var d := t - me.tile
-	for i in 4:
-		if Vector2i(Hole.DX[i], Hole.DY[i]) != d: continue
-		me.dir = i
-		if doors.has(t): enter(doors[t])
-		else: _key("A")
+	var q := cam + p - picture.size * 0.5; var t := _thing_at(q); me.wish = Vector2.ZERO
+	if round and my.ball and my.ball.st == Ball.REST and not my.fin and q.distance_to(my.at()) < 14.0: to_ball(); return
+	if t == NONE and q.distance_to(me.pos - Vector2(0, 10)) < 15.0: act(); return ## poke yourself
+	if t == NONE: t = Vector2i(floori(q.x / 16.0), floori(q.y / 16.0)); if world.stand(t.x, t.y): _go(t); return
+	if t == NONE or not (_thing(t) or doors.has(t) or props_at.has(t)): return
+	if not doors.has(t) and me.mid.distance_to(Vector2(t) * 16.0 + Vector2(8, 10)) < 26.0: _use(t); return
+	var L := [Vector2i(0, 1)] if doors.has(t) else [Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 2)]; L = L.map(func(d): return t + d).filter(func(b): return world.stand(b.x, b.y)); L.sort_custom(func(a, b): return Vector2(a - me.tile).length() < Vector2(b - me.tile).length())
+	for b in L.slice(0, 3): if b == me.tile or _go(b): want_tile = t; return
+func _go(t: Vector2i) -> bool:
+	if t == me.tile: return true
+	me.route = world.path(me.at, t); if me.route.is_empty(): sfx.play("no", 0.5); return false
+	scene.puff(Vector2(t) * 16.0 + Vector2(8, 8), 4, [Color("ffd23f")], 20.0, 30.0); return true
+func _thing(t: Vector2i) -> bool: var w = world.taken.get(t); return w is Walker and w.data.has("k") or gifts.has(t) or signs.has(t) or props_at.get(t, "") == "board"
+func _thing_at(q: Vector2) -> Vector2i: ## what a thumb that lands here most likely meant
+	var c := Vector2i(floori(q.x / 16.0), floori(q.y / 16.0)); var best := NONE; var bd := 17.0
+	for y in range(-1, 3): for x in range(-1, 2):
+		var t := c + Vector2i(x, y); if not _thing(t) and not doors.has(t): continue
+		var d := q.distance_to(Vector2(t) * 16.0 + Vector2(8, 2 if world.taken.get(t) is Walker else 7)); if d < bd: bd = d; best = t
+	return c if best == NONE and props_at.has(c) and not world.stand(c.x, c.y) else best
+var want_tile := NONE ## what to do on getting there
+func _use(t: Vector2i) -> void: ## talk to it, read it, open it, go in
+	if doors.has(t): me.dir = 0; enter(doors[t]); return
+	me.face((Vector2(t) * 16.0 + Vector2(8, 10) - me.mid).angle()); var w = world.taken.get(t)
+	if w is Walker and w.data.has("k"): talk(w)
+	elif gifts.has(t): _open_gift(t)
+	elif signs.has(t): _sign(signs[t])
+	elif props_at.get(t, "") == "board": _records()
+	else:
+		var s: String = props_at.get(t, ""); if s == "" and room_name != "": s = _indoor(t)
+		if s in Words.THINGS: sfx.play("sel"); ui.say(Words.THINGS[s])
 func _key(k: String) -> void:
 	if ui.busy(): ui.key(k); return
 	if mode == "title":
 		if k == "A" or k == "menu": start_game()
 		return
 	if locked > 0 or k.begins_with("~"): return
-	match k:
+	match k: ## A is the button that changes, B gets in and out
 		"menu": open_menu()
 		"map": open_map()
 		"A":
@@ -276,44 +297,45 @@ func _key(k: String) -> void:
 func ride() -> void:
 	if room_name != "" and not me.riding: sfx.play("no"); return
 	if me.busy: return
-	me.riding = not me.riding; me.poof = 0.35; me.gear = 0.0; sfx.play("poof"); scene.puff(me.pos, 6, [Color.WHITE], 40.0, 20.0, 3.0, 0.4); _tell_step()
+	me.riding = not me.riding; me.rush = 0.0; me.vel = Vector2.ZERO; me.poof = 0.35; sfx.play("poof"); scene.puff(me.pos, 6, [Color.WHITE], 40.0, 20.0, 3.0, 0.4); _tell_step()
 	if me.riding: sfx.play("horn", 0.6)
-func act() -> void: ## the A button while walking
+func reach() -> Vector2i: ## what is close enough to talk to, read or open
+	var u := Vector2.from_angle(me.head); var best := NONE; var bs := 99.0; var must := 0.55 if round else -0.3
+	for y in range(-2, 3): for x in range(-2, 3):
+		var t := me.tile + Vector2i(x, y); if not _thing(t): continue
+		var v := Vector2(t) * 16.0 + Vector2(8, 10) - me.mid; var d := v.length(); var k := v.normalized().dot(u); if k < must or d > (40.0 if room_name != "" and k > 0.85 else 25.0): continue ## across a counter
+		if d - k * 9.0 < bs: bs = d - k * 9.0; best = t
+	return best
+func to_ball() -> void:
+	if _by_ball(): take_stance(); return
+	armed = true; want_tile = NONE
+	if me.pos.distance_to(my.at()) > 150.0 or not _go(world.near_tile(my.at() + Vector2(0, 8))): me.zip(world.near_tile(my.at() + Vector2(0, 8))); _tell_step()
+func act() -> void: ## the button that changes with what is near
 	if me.busy: return
-	var t := me.tile + Vector2i(Hole.DX[me.dir], Hole.DY[me.dir]); var w = world.taken.get(t); var n = world.taken.get(t + t - me.tile)
-	if w is Walker and w.data.has("k"): talk(w); return
-	if n is Walker and n.data.has("k") and room_name != "": talk(n); return ## across a counter
-	if gifts.has(t): _open_gift(t); return
-	if signs.has(t): _sign(signs[t]); return
-	if round and my.ball and not my.fin and my.ball.st == Ball.REST:
-		if _by_ball(): take_stance()
-		else: armed = true; me.zip(world.near_tile(my.at() + Vector2(0, 8))); _tell_step()
-		return
+	var t := reach()
+	if t != NONE: me.route = []; _use(t); return
+	if round and my.ball and not my.fin and my.ball.st == Ball.REST: to_ball(); return
 	if round and my.fin and not round.turbo and round.state == "play" and round.kind != "online" and round.players.any(func(p): return not p.fin): round.turbo = true; return
-	var s: String = props_at.get(t, props_at.get(t + Vector2i(0, -1) if me.dir == 0 else t, ""))
-	if s == "board": _records(); return
-	if s == "" and room_name != "": s = _indoor(t)
-	if s in Words.THINGS: sfx.play("sel"); await ui.say(Words.THINGS[s]); return
+	var q := me.mid + Vector2.from_angle(me.head) * 15.0; t = Vector2i(floori(q.x / 16.0), floori(q.y / 16.0)); if not world.stand(t.x, t.y) and (props_at.has(t) or room_name != ""): _use(t); return
 	if me.riding: sfx.play("horn"); me.feel("\u2665", 0.7)
 	else: me.feel("\u2605", 0.7)
 	net.send({"k": "e", "e": "\u2665" if me.riding else "\u2605"})
 func _indoor(t: Vector2i) -> String:
 	if t.x < 0 or t.y >= world.h or world.stand(t.x, t.y): return ""
 	return ["in.shelf", "in.pc", "in.plant", "in.desk"][posmod(t.x * 3 + t.y, 4)]
-func _hints() -> void:
-	if deck.mode != fenced: _fence()
-	var h := {}; if deck.quiet != ui.busy(): deck.quiet = ui.busy(); deck.queue_redraw()
-	if ui.busy(): h = {"A": "OK", "B": "Back"}
-	elif mode == "putt": h = {"A": "Hit!" if meter >= 0.0 else "Swing", "B": "Stop" if meter >= 0.0 else "Leave"}
-	elif mode == "walk":
-		var t := me.tile + Vector2i(Hole.DX[me.dir], Hole.DY[me.dir]); h = {"A": "", "B": "Hop out" if me.riding else "Cart"}
-		if world.taken.get(t) is Walker: h.A = "Talk"
-		elif gifts.has(t): h.A = "Open"
-		elif signs.has(t): h.A = "Read"
-		elif round and my.ball and my.ball.st == Ball.REST and not my.fin: h.A = "To ball"
-		elif round and my.fin and round.state == "play" and round.kind != "online" and round.kind != "solo": h.A = "Skip"
-	if h != deck.hint: deck.hint = h; deck.queue_redraw()
-
+func _buttons() -> void: ## only what makes sense right now
+	ctl.look = me.look; ctl.riding = me.riding; var b := {}
+	if mode == "title" or locked > 0 or ui.busy(): ctl.show_buttons(b); return
+	if mode == "putt":
+		if meter < 0.0: b.leave = "Leave"
+	else:
+		b.menu = ""; b.map = ""; if room_name == "" and mode == "walk": b.ride = ""
+		var t := reach() if mode == "walk" and not me.busy else NONE; var w := ""
+		if t != NONE: w = "Talk" if world.taken.get(t) is Walker else ("Open" if gifts.has(t) else "Read")
+		elif mode == "walk" and round and my.ball and my.ball.st == Ball.REST and not my.fin: w = "To my ball"
+		elif round and my.fin and round.state == "play" and round.kind != "online" and round.kind != "solo" and not round.turbo: w = "Skip ahead"
+		if w != "": b.act = w if ctl.thumbs else "Z  " + w
+	ctl.show_buttons(b)
 # ---- round events
 func hole_began() -> void:
 	var hh: Hole = world.holes[round.hole]; ui.toast = ["%d  %s" % [hh.index + 1, hh.name], 3.2, "Par %d" % round.par]; armed = true; rode = false; celebrating = false
@@ -455,8 +477,8 @@ func talk(w: Walker) -> void:
 func _olive(d: Dictionary) -> void:
 	var a := await ui.ask("Hello %s! What would you like to know?" % Save.d.name, ["PUTTING", "THE CART", "THE PARK", "BADGES", "BYE"], d.who)
 	match a:
-		0: await ui.say("Walk up to your ball and you take your stance.|Pull back on the screen like a slingshot and let go. Or turn with left and right, press A to swing and A again to hit.|Hold up to peek at the cup. Ten shots is the most a hole can cost you.", d.who)
-		1: await ui.say("Press B to hop in your cart, B again to hop out.|Keep driving and it speeds up. Drive up a ramp for a big jump!", d.who)
+		0: await ui.say("Walk up to your ball and you take your stance.|Pull back anywhere on the screen, like a slingshot, and let go.|Hold a finger still to peek at the cup. Ten shots is the most a hole can cost you.", d.who)
+		1: await ui.say("Tap the round button to hop in your cart, and again to hop out.|Slide your thumb the way you want to go. It speeds up as you drive. Drive up a ramp for a big jump!", d.who)
 		2: await ui.say("Five courses, eighteen holes each, all inside this park.|Read the sign by any tee to try that hole. Search the rough for wild balls, and look for parcels off the path.", d.who)
 		3: await ui.say("Beat a rival over nine holes or more to win that course's badge.|Tougher rivals make it shinier: up to four stars each.", d.who)
 func _shop(d: Dictionary) -> void:
@@ -486,8 +508,9 @@ func _spotted() -> void: ## did a golfer see you walk past?
 		if n < 1 or n > mini(5, d.s + 1) or v != u * n: continue
 		var clear := true; for i in range(1, n): if not world.stand(w.tile.x + u.x * i, w.tile.y + u.y * i): clear = false
 		if not clear: continue
-		locked += 1; me.route = []; me.gear = 0.0; w.feel("!", 1.0); sfx.play("alert"); await get_tree().create_timer(0.8).timeout; world.taken.erase(w.tile)
-		for i in n - 1: w.go(world, w.dir); while w.busy: await get_tree().process_frame
+		locked += 1; me.route = []; me.vel = Vector2.ZERO; me.rush = 0.0; w.feel("!", 1.0); sfx.play("alert"); await get_tree().create_timer(0.8).timeout; world.taken.erase(w.tile)
+		if n > 1: w.route = [[Vector2(w.tile + u * (n - 1)) * 16.0, 0.0]]
+		while not w.route.is_empty(): await get_tree().process_frame
 		world.taken[w.tile] = w; me.dir = posmod(w.dir + 2, 4); await _dare(w, true); locked -= 1; return
 func _npc(w: Walker, dt: float) -> void:
 	if round and round.npc == w: return
@@ -533,11 +556,11 @@ func start_game() -> void:
 func _hello() -> void:
 	await ui.say("Hello there! Welcome to the park.|My name is Olive. I keep the greens green.|You look about the size of a golf ball. Good. So is everyone here!", "Olive")
 	var n := ""; while n == "": n = await ui.letters("YOUR NAME?", 8)
-	Save.d.name = n; await ui.say("%s! A name made for scorecards. Now, how do you look today?" % n, "Olive"); Save.d.look = Look.clean(await ui.push(More.Mirror.new(Save.d.look))); _dress(); await ui.say("Splendid!|Walk around, or press B to hop in your cart. Press MENU to start a round.|Five courses, ninety holes. Off you go, %s!" % n, "Olive")
+	Save.d.name = n; await ui.say("%s! A name made for scorecards. Now, how do you look today?" % n, "Olive"); Save.d.look = Look.clean(await ui.push(More.Mirror.new(Save.d.look))); _dress(); await ui.say("Splendid!|Slide your thumb anywhere to walk, any way you like. Tap people and things to use them.|The round button is your cart. The three lines at the top start a round.|Five courses, ninety holes. Off you go, %s!" % n, "Olive")
 func open_menu() -> void:
 	locked += 1; sfx.play("sel"); var on := net.on; var in_r := round != null; var I := ["PLAY", "MAP", "BALLS", "CARD", "LOOKS", "ONLINE", "OPTIONS"]; if in_r: I[0] = "QUIT ROUND"
 	var n := ["Start a round on any course.", "Look around and call a taxi.", "Your ball collection.", "Your golfer card and badges.", "Change your clothes and cart.", "Room %s, %d here." % [net.room, net.ids.size()] if on else "Play with friends on other phones.", "Sound and saving."]; if in_r: n[0] = "Leave this round. Your score is lost."
-	var i := await ui.menu(I, {"note": func(x): return n[x]}); locked -= 1
+	var i := await ui.menu(I, {"title": "MENU", "side": "mid", "wide": 130.0, "note": func(x): return n[x]}); locked -= 1
 	match i:
 		0:
 			if in_r:
@@ -551,22 +574,24 @@ func open_menu() -> void:
 		6: options()
 func _quit_round() -> void: net.send({"k": "quit"}); stop_round()
 func options() -> void:
-	var at := 0
+	var at := 0; var full := "Hide the browser bars, or bring them back."
+	if OS.has_feature("web") and str(JavaScriptBridge.eval("canfull()?1:0", true)) != "1": full = "On an iPhone: Share, then Add to Home Screen, and open it from there."
 	while true:
-		var i := await ui.menu([["Music", str(int(Save.d.music))], ["Sounds", str(int(Save.d.sound))], ["My name", Save.d.name], "Start over", "Done"], {"title": "OPTIONS", "side": "mid", "wide": 150.0, "at": at, "note": func(x): return ["Press A for louder. After 10 it goes back to 0.", "Press A for louder. After 10 it goes back to 0.", "Change your name.", "Erase everything on this phone.", ""][x]}); at = maxi(0, i)
+		var i := await ui.menu([["Music", str(int(Save.d.music))], ["Sounds", str(int(Save.d.sound))], ["My name", Save.d.name], "Start over", "Fill the screen", "Done"], {"title": "OPTIONS", "side": "mid", "wide": 150.0, "at": at, "note": func(x): return ["Tap for louder. After 10 it goes back to 0.", "Tap for louder. After 10 it goes back to 0.", "Change your name.", "Erase everything on this phone.", full, ""][x]}); at = maxi(0, i)
 		match i:
 			0: Save.d.music = (int(Save.d.music) + 1) % 11
 			1: Save.d.sound = (int(Save.d.sound) + 1) % 11; sfx.play("coin")
 			2: var n := await ui.letters("YOUR NAME?", 8, Save.d.name); if n != "": Save.d.name = n; _dress()
 			3: var a := await ui.ask("Erase your golfer, balls and badges for good?", ["KEEP", "ERASE"]); if a == 1: var id: String = Save.d.id; Save.d = Save.fresh(); Save.d.id = id; Save.store(); get_tree().reload_current_scene(); return
+			4: if OS.has_feature("web"): JavaScriptBridge.eval("canfull()&&full(!isfull())", true)
 			_: Save.store(); return
 func open_map() -> void:
-	locked += 1; sfx.play("sel"); var p := Panel_.Park.new(); var o := me.tile if room_name == "" else home_tile; p.me = Vector2(o) / 2.0; p.spots = [["Tee Town", Vector2(world.info.town[0], world.info.town[1]) / 2.0, "Shop, Clubhouse and Link Club. A: taxi here"]]
-	for i in 5: p.spots.append([world.courses[i].name, Vector2(world.info.huts[i][0], world.info.huts[i][1]) / 2.0, "%s. A: taxi to the clubhouse" % world.courses[i].level])
+	locked += 1; sfx.play("sel"); var p := Panel_.Park.new(); var o := me.tile if room_name == "" else home_tile; p.me = Vector2(o) / 2.0; p.spots = [["Tee Town", Vector2(world.info.town[0], world.info.town[1]) / 2.0, "Shop, Clubhouse and Link Club. Tap again for a taxi"]]
+	for i in 5: p.spots.append([world.courses[i].name, Vector2(world.info.huts[i][0], world.info.huts[i][1]) / 2.0, "%s. Tap again for a taxi" % world.courses[i].level])
 	if round and my.ball: p.dots.append([my.at() / 32.0, Color("ffd23f")])
 	for id in peers: p.dots.append([Vector2(peers[id].walker.tile) / 2.0, Color("4aa3e0")])
 	var i := int(await ui.push(p)); locked -= 1; if i < 0: return
-	if round and round.kind != "solo": ui.toast = ["No taxis during a round", 1.6, "A takes you to your ball"]; return
+	if round and round.kind != "solo": ui.toast = ["No taxis during a round", 1.6, "Use the To my ball button"]; return
 	stop_round(); locked += 1; var t := Vector2i(int(world.info.town[0]), int(world.info.town[1]) + 5) if i == 0 else Vector2i(int(world.info.huts[i - 1][0]), int(world.info.huts[i - 1][1])); sfx.play("whoosh"); await ui.wipe(false); room_name = ""; me.put(world.near_tile(Vector2(t) * 16.0 + Vector2(8, 8)), 2); cam = me.pos; region = -1; _tune(); await ui.wipe(true); sfx.play("horn", 0.6); locked -= 1; _tell_step()
 
 # ---- online
@@ -587,7 +612,7 @@ func online_menu() -> void:
 	elif i == 1:
 		var c := await ui.letters("ROOM CODE?", 4, "", true)
 		if c.length() == 4: await _join(c)
-func _join(c: String) -> void: stop_round(); status = "join"; net.open(c, false, Save.d.id + str(randi() % 90 + 10)); await _wait_net(); if net.on: sfx.play("get"); ui.toast = ["Room %s" % c, 2.5, "Say hello with A!"]
+func _join(c: String) -> void: stop_round(); status = "join"; net.open(c, false, Save.d.id + str(randi() % 90 + 10)); await _wait_net(); if net.on: sfx.play("get"); ui.toast = ["Room %s" % c, 2.5, "Tap yourself to say hello!"]
 var net_why := ""
 func _wait_net() -> void:
 	net_why = ""; locked += 1; var t := 0.0; ui.toast = ["Connecting...", 9.0, ""]
@@ -608,7 +633,7 @@ func _failed(why: String) -> void:
 	for id in peers.keys(): _left(id)
 	if round and round.kind == "online": stop_round(); ui.toast = ["Connection lost", 3.0, "The round has ended"]
 func _joined(id: String) -> void:
-	if not peers.has(id): var w := Walker.new(Look.make(), "..."); w.put(me.tile + Vector2i(0, 1)); w.hidden = true; peers[id] = {"walker": w, "name": "...", "queue": [], "t": 0.0}
+	if not peers.has(id): var w := Walker.new(Look.make(), "..."); w.put(me.tile + Vector2i(0, 1)); w.hidden = true; peers[id] = {"walker": w, "name": "..."}
 	_tell_me(id); _tell_step()
 	if round and round.kind == "online" and net.host and _golfer(id) == null: net.send({"k": "wait", "i": round.i + 1, "o": round.order.size()}, id)
 	if round and round.kind == "online" and net.host: var p := _golfer(id); if p: p.away = false; net.send({"k": "start", "c": round.course, "o": round.order, "ids": round.players.map(func(q): return net.me if q == my else q.id), "i": round.i, "s": round.players.map(func(q): return q.scores), "lim": round.limit}, id)
@@ -630,8 +655,9 @@ func start_online(c: int, od: Array, ids: Array, at := 0, scores: Array = []) ->
 	var r := Round.new(self, "online", c, od, ps); round = r; for n in mini(ps.size(), scores.size()): if scores[n] is Array: ps[n].scores = scores[n].slice(0, at).map(func(v): return int(v))
 	var h := c * 18 + int(od[at]); r.state = "hold"; await _go_there(Vector2(world.pos[h]) * 16.0 + world.holes[h].tee); if round == r and r.i < 0: r.begin(at)
 func _tell_me(to := "") -> void: net.send({"k": "me", "n": Save.d.name, "l": Save.d.look}, to)
-func _tell_step(done := false) -> void:
-	if net.on and not (done and me.idle == 0.0 and deck.dir >= 0): net.send({"k": "s", "x": me.tile.x, "y": me.tile.y, "d": me.dir, "r": 1 if me.riding else 0, "z": 1 if me.spin > 0.0 else 0})
+func _tell_step() -> void: ## where I am and which way I face, about ten times a second while moving
+	if net.on: var q := Vector2(me.spin_to) * 16.0 if me.spin > 0.0 and me.spin_up else (me.to if me.p < 1.0 else me.at); net.send({"k": "s", "x": snappedf(q.x, 0.1), "y": snappedf(q.y, 0.1), "d": snappedf(wrapf(me.head, -PI, PI), 0.01), "r": 1 if me.riding else 0, "z": 1 if me.spin > 0.0 else 0})
+func _flew(q: Vector2, h: float, secs: float) -> void: if net.on: net.send({"k": "j", "x": snappedf(q.x, 0.1), "y": snappedf(q.y, 0.1), "h": h, "s": secs, "g": 1 if me.gone > 0.0 else 0})
 func _tell_aim(_now: bool) -> void: if net.on: net.send({"k": "a", "a": snappedf(aim, 0.01), "p": snappedf(power, 0.01)})
 func _send_rest(st: String) -> void: if round and round.kind == "online": net.send({"k": "r", "i": round.i, "n": my.strokes, "x": my.ball.x, "y": my.ball.y, "s": st})
 static func num(d: Dictionary, k: String, lo: float, hi: float) -> float: var v = d.get(k, 0); return clampf(float(v), lo, hi) if (v is float or v is int) and is_finite(float(v)) else lo
@@ -644,12 +670,17 @@ func _message(f: String, d: Dictionary) -> void: ## everything here came from an
 			if p: p.name = q.name; p.look = w.look
 			if not q.has("met"): q.met = true; sfx.play("get"); ui.toast = ["%s is here!" % q.name, 2.5, ""]
 		"s":
-			var t := Vector2i(int(num(d, "x", 0, world.w - 1)), int(num(d, "y", 0, world.h - 1))); var r := num(d, "r", 0, 1) > 0.5; if w.riding != r: w.riding = r; w.poof = 0.35
-			if w.free_pos != null: w.free_pos = null; w.pose = -1; w.put(t)
-			if num(d, "z", 0, 1) > 0.5: q.queue = []; w.zip(t)
-			else: q.queue.append([t, int(num(d, "d", 0, 3))])
+			var t := Vector2(num(d, "x", 0, world.w * 16 - 16), num(d, "y", 0, world.h * 16 - 16)); var r := num(d, "r", 0, 1) > 0.5; if w.riding != r: w.riding = r; w.poof = 0.35
+			if w.free_pos != null: w.free_pos = null; w.pose = -1; w.set_down(t)
+			if num(d, "z", 0, 1) > 0.5: w.zip(Walker.under(t))
+			elif w.busy: pass
+			elif w.at.distance_to(t) > 90.0: w.set_down(t)
+			else: w.goal = t; w.pace = clampf(w.at.distance_to(t) / 0.15, 20.0, 420.0)
+			if not w.busy: w.face(num(d, "d", -7, 7))
+		"j":
+			var t := Vector2(num(d, "x", 0, world.w * 16 - 16), num(d, "y", 0, world.h * 16 - 16)); w.goal = null; w.spin = 0.0; w.fly(t, num(d, "h", 0, 60), num(d, "s", 0.1, 1.5)); if num(d, "g", 0, 1) > 0.5: w.gone = 0.42
 		"e": w.feel(str(d.get("e", "!")).left(1), 1.2); if scene.view.has_point(w.pos): sfx.play("horn" if w.riding else "blip", 0.6)
-		"a": if p and p.ball and not p.moving: p.stance(num(d, "a", -20, 20), num(d, "p", 0, 1)); q.queue = []
+		"a": if p and p.ball and not p.moving: p.stance(num(d, "a", -20, 20), num(d, "p", 0, 1)); w.goal = null
 		"h":
 			if p and round.state == "play" and int(num(d, "i", 0, 18)) == round.i:
 				if p.ball == null: p.place(round.hole, Vector2.ZERO)
@@ -672,33 +703,28 @@ func settle_remote(p: Golfer) -> void:
 	elif f.s == "ten": round.finish(p, 10)
 func _peer(q: Dictionary, dt: float) -> void:
 	var w: Walker = q.walker; w.update(dt, world); if w.back < 0.0: w.back = minf(0.0, w.back + dt * 1.2)
-	while not w.busy and not q.queue.is_empty():
-		var s: Array = q.queue.pop_front(); var t: Vector2i = s[0]; var v := t - w.tile; w.dir = s[1]
-		if v == Vector2i.ZERO: continue
-		if absi(v.x) + absi(v.y) > 4 or q.queue.size() > 6: w.put(t, s[1]); continue
-		w._move(t, 11.0 if absi(v.x) + absi(v.y) > 1 and world.hole_ix(t.x, t.y) >= 0 else 0.0); w.speed *= 1.0 + q.queue.size() * 0.35; break
-
 # ---- the picture on top
 func hud(u: UI) -> void:
 	var a := picture.size
 	if mode == "title":
 		var k := 4.0 if a.x > 200.0 else 3.0; var y := floorf(a.y * 0.26) + sin(u.t * 1.6) * 3.0; u.rect(Rect2(0, 0, a.x, a.y), Color(0.05, 0.06, 0.16, 0.28)); u.big(Vector2(a.x / 2.0, y), "CART", k, Color("fff8e0"), Color("7a1d3a"), 4); u.big(Vector2(a.x / 2.0, y + k * 9.0), "BLANCHE", k, Color("ffd23f"), Color("7a1d3a"), 4); var r := Rect2(floorf(a.x / 2.0 - 42.0), y + k * 9.0 + 9.0, 84, 17); u.rect(r, UI.INK); u.rect(r.grow(-1), Color("e2443b")); u.big(r.position + Vector2(42, 12), "P O C K E T", 1.0, Color.WHITE)
-		if fmod(u.t, 1.0) < 0.62: u.big(Vector2(a.x / 2.0, a.y * 0.76), "TAP TO START" if deck.mode != "none" else "PRESS ENTER", 1.0, Color.WHITE)
+		if fmod(u.t, 1.0) < 0.62: u.big(Vector2(a.x / 2.0, a.y * 0.76), "TAP TO START" if ctl.thumbs else "PRESS ENTER", 1.0, Color.WHITE)
 		u.big(Vector2(a.x / 2.0, a.y - 10.0), "90 holes. One very small you.", 1.0, Color("cfe6ff")); return
+	var o := ui.off; var z := o + ui.area.size ## inside the notch and the home bar
 	if round and round.i >= 0 and round.state != "over":
-		var hh := world.holes[round.hole]; var s := "%d/%d" % [round.i + 1, round.order.size()] if round.order.size() > 1 else "Hole %d" % (hh.index + 1); var ps := round.players; var w := 74.0; var solo := ps.size() == 1; var h := 25.0 if solo else 15.0 + ps.size() * 11.0; var r := Rect2(a.x - w - 3.0, 3 if deck.mode != "over" else 25, w, h); u.rect(r, Color(0.08, 0.09, 0.17, 0.78)); u.text(r.position + Vector2(5, 10), s, Color("ffd23f")); var pt := "Par %d" % round.par; u.text(Vector2(r.end.x - 5.0 - u.width(pt), 13), pt, Color("cfd6e6"))
+		var hh := world.holes[round.hole]; var s := "%d/%d" % [round.i + 1, round.order.size()] if round.order.size() > 1 else "Hole %d" % (hh.index + 1); var ps := round.players; var w := 74.0; var solo := ps.size() == 1; var h := 25.0 if solo else 15.0 + ps.size() * 11.0; var r := Rect2(z.x - w - 4.0, o.y + 4.0, w, h); u.rect(r, Color(0.08, 0.09, 0.17, 0.78)); u.text(r.position + Vector2(5, 10), s, Color("ffd23f")); var pt := "Par %d" % round.par; u.text(Vector2(r.end.x - 5.0 - u.width(pt), 13), pt, Color("cfd6e6"))
 		for i in ps.size():
 			var p := ps[i]; var y := r.position.y + 21.0 + i * 11.0; if not solo: u.rect(Rect2(r.position.x + 5.0, y - 6.0, 5, 5), Scene.COLS[p.tag % 4])
 			u.text(Vector2(r.position.x + (13.0 if not solo else 5.0), y), u.fit(p.name.trim_prefix("The ") if not solo else "Shots", 44.0), Color.WHITE if p == my else Color("cfd6e6")); var n := str(p.strokes) if not p.away else "-"; u.text(Vector2(r.end.x - 6.0 - u.width(n), y), n, Color("8ff0a0") if p.fin else Color.WHITE)
-		if round.limit > 0.0 and not my.fin: var L := maxi(0, int(round.limit - clock)); u.big(Vector2(a.x / 2.0, 16), str(L), 2.0 if L < 11 else 1.0, Color("ff8a7a") if L < 21 else Color.WHITE)
+		if round.limit > 0.0 and not my.fin: var L := maxi(0, int(round.limit - clock)); u.big(Vector2(a.x / 2.0, o.y + 48.0), str(L), 2.0 if L < 11 else 1.0, Color("ff8a7a") if L < 21 else Color.WHITE)
 		if my.ball and my.ball.st == Ball.REST and not my.fin and mode == "walk" and not u.busy(): # an arrow at the edge
 			var q := my.at() - cam + a * 0.5
 			if not Rect2(Vector2.ZERO, a).grow(-6.0).has_point(q): var c := a * 0.5; var v := (q - c).normalized(); var m := minf((c.x - 14.0) / maxf(0.01, absf(v.x)), (c.y - 16.0) / maxf(0.01, absf(v.y))); var e := c + v * (m + sin(u.t * 6.0) * 2.0); var n := Vector2(-v.y, v.x); u.draw_colored_polygon(PackedVector2Array([e + v * 9.0, e + n * 8.0 - v * 5.0, e - n * 8.0 - v * 5.0]), UI.INK); u.draw_colored_polygon(PackedVector2Array([e + v * 6.0, e + n * 5.0 - v * 3.0, e - n * 5.0 - v * 3.0]), Color("ffd23f"))
-		if my.fin and round.state == "play" and not celebrating and not solo: u.outlined(Vector2(8, a.y - 10.0), "Waiting for the others" + ".".repeat(int(u.t * 2.0) % 4))
+		if my.fin and round.state == "play" and not celebrating and not solo: u.outlined(Vector2(o.x + 8.0, z.y - 12.0), "Waiting for the others" + ".".repeat(int(u.t * 2.0) % 4))
 	if mode == "putt" and not u.busy():
-		var w := minf(150.0, a.x - 40.0); var r := Rect2(floorf((a.x - w) / 2.0), a.y - 16.0, w, 8); u.rect(r.grow(2), UI.INK); u.rect(r, Color("3a3d56")); var n := int(w / 4.0); for i in n: if float(i) / n < (power if meter >= 0.0 or dragging else 0.0): u.rect(Rect2(r.position + Vector2(i * 4, 0), Vector2(3, 8)), Color("5cc45a").lerp(Color("ffd23f"), minf(1.0, i * 2.0 / n)) if i * 2 < n else Color("ffd23f").lerp(Color("e2443b"), i * 2.0 / n - 1.0))
+		var w := minf(150.0, a.x - 40.0); var r := Rect2(floorf((a.x - w) / 2.0), z.y - 20.0, w, 8); u.rect(r.grow(2), UI.INK); u.rect(r, Color("3a3d56")); var n := int(w / 4.0); for i in n: if float(i) / n < (power if meter >= 0.0 or dragging else 0.0): u.rect(Rect2(r.position + Vector2(i * 4, 0), Vector2(3, 8)), Color("5cc45a").lerp(Color("ffd23f"), minf(1.0, i * 2.0 / n)) if i * 2 < n else Color("ffd23f").lerp(Color("e2443b"), i * 2.0 / n - 1.0))
 		for k in 3: u.rect(Rect2(r.position.x + w * (k + 1) / 4.0, r.position.y - 2.0, 1, 12), Color(1, 1, 1, 0.5))
-		if shots_seen < 3 and meter < 0.0 and not dragging: u.outlined(Vector2(floorf((a.x - u.width("Pull back and let go")) / 2.0), a.y - 24.0), "Pull back and let go")
+		if shots_seen < 3 and meter < 0.0 and not dragging: u.outlined(Vector2(floorf((a.x - u.width("Pull back and let go")) / 2.0), z.y - 28.0), "Pull back and let go")
 	if not banner.is_empty():
 		var t := clock - float(banner[1])
 		if t > 1.9 or t < 0.0: banner = []
@@ -715,9 +741,9 @@ var auto_b: Brain
 var auto_n := 0
 var auto_quiet := 0.0
 func _auto(dt: float) -> void:
-	auto_t -= dt
+	auto_t -= dt; auto_quiet += dt
 	if auto_t > 0.0: return
-	auto_t = 0.3; auto_quiet += 0.3
+	auto_t = 0.3
 	if auto_quiet > 90.0: auto_quiet = 0.0; print("SLOW mode ", mode, " locked ", locked, " ", round.players.map(func(p): return [p.name, p.strokes, p.fin, p.ball.st if p.ball else -1, p.lost, p.walker.tile, p.walker.route.size(), p.walker.busy, p.walker.free_pos, p.at() / 16.0 if p.ball else 0, p.brain != null and p.brain.done, p.waits]) if round else "")
 	if mode == "title": start_game(); return
 	if ui.busy():
@@ -731,7 +757,7 @@ func _auto(dt: float) -> void:
 	if my.ball == null or my.fin or my.moving or my.lost > 0.0: auto_b = null; return
 	if mode == "watch": return
 	if mode == "walk":
-		if not me.busy: act()
+		if not me.busy and me.route.is_empty(): to_ball()
 		return
 	if auto_b == null: auto_b = Brain.new(world.holes[my.hole], world.nav(my.hole), my.ball, clock + 1.5 * speed, Brain.TIERS[2], my.rnd); auto_b.think(0); return
 	if clock < auto_b.t: auto_t = 0.0; return

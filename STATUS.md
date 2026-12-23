@@ -1,6 +1,6 @@
 # Status | 2026-12-22
 
-First playable version. On this computer only: not on GitHub, not hosted.
+Second version: free movement in every direction with an invisible thumb stick, and a picture that fills the phone. On this computer only: not on GitHub, not hosted.
 
 ## Checked
 
@@ -9,14 +9,16 @@ First playable version. On this computer only: not on GitHub, not hosted.
 | `npm test` | 6 of 6 pass: files served safely, rooms, wrong codes, a fifth player, coming back after a drop, floods |
 | All 90 holes | Reachable on foot, and finished by a simulated strong player in 7 of 7 tries each |
 | Every hole in real matches | All 90 finished, one rival at a time, no errors |
-| Full 18-hole matches against all four rivals | Five of five finished, no errors. Averages: Wobbles 68, Dents 46, The Duchess 40, Cupzilla 31 |
-| Rival levels with full thinking time | Average shots per course: Wobbles 57, Dents 49, The Duchess 38, Cupzilla 30. Course pars add up to 38 to 43 |
+| Full 18-hole matches against all four rivals | Five of five finished, no errors. Averages: Wobbles 64, Dents 48, The Duchess 38, Cupzilla 31 |
+| Rival levels with full thinking time (first version; the golf itself has not changed) | Average shots per course: Wobbles 57, Dents 49, The Duchess 38, Cupzilla 30. Course pars add up to 38 to 43 |
 | Two real copies online | Same scorecards after three holes, three runs out of three, with a host that sends nonsense and leaves partway |
 | Friend leaves, friend arrives late | The round goes on. The late one is told to wait for the next |
-| In the browser | First-time intro, outfit screen, walking, cart, both ways to hit, scorecard, result, duel by being spotted, wild ball, shop, doors and rooms, signs, parcels, map, taxi, golfer card, ball bag |
-| Pretend fingers | Pad hold and slide, two fingers at once, tap to walk, tap the ball, pull back and let go |
-| Screens | Phone upright, phone sideways, desktop |
-| Speed | 6.5 to 9 ms a typical frame on this computer |
+| In the browser, this version | First-time intro, menus, map, outfit screen, options, name keyboard, walking and driving, hopping a wall, going in by tapping a door, talking, being spotted, a wild ball, pulling back and letting go |
+| In the browser, first version only | Hitting with keys, result screen, shop counter, parcels, taxi, golfer card, ball bag |
+| Pretend fingers | Eight walking angles, a full circle in the cart, sliding along things in the way, tap to walk, tap a door, every button, pull back and let go |
+| A pretend friend | Glides, faces the way they drive, and leaves cleanly |
+| Screens | Phone upright, phone sideways, desktop, and an iPhone notch and home bar made up for the test |
+| Speed | About 8 to 11 ms a typical frame on this computer. The test browser itself only showed about 27 pictures a second, so smoothness on a phone is not proven |
 | Sound | Effects play, and tunes start again when they end |
 
 ## Not checked

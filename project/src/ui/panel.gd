@@ -11,8 +11,15 @@ func tick(_dt: float) -> void: pass
 func draw() -> void: pass
 func key(_k: String) -> void: pass
 func tap(p: Vector2) -> void:
+	if shut.size.x > 0.0 and shut.grow(6.0).has_point(p): close(); return
 	for h in hits: if h[0].has_point(p): pick(h[1]); return
 	miss()
+var shut := Rect2() ## the close button, if there is one
+func cross(r: Rect2) -> void: ## in the corner of a window
+	shut = Rect2(r.end.x - 14.0, r.position.y - 4.0, 19, 19); ui.rect(shut, UI.INK); ui.rect(shut.grow(-1), Color("e2443b")); var c := shut.position + Vector2(9, 9)
+	for i in range(-4, 5): ui.rect(Rect2(c.x + i, c.y + i, 2, 1), Color.WHITE); ui.rect(Rect2(c.x + i, c.y - i, 2, 1), Color.WHITE)
+func close() -> void: key("B")
+func slide(_dy: float) -> void: pass
 func pick(_v) -> void: pass
 func miss() -> void: pass
 
@@ -30,7 +37,7 @@ class Talk extends Panel_: ## typewriter text, then a small arrow
 	func length() -> int: return pages[i].reduce(func(a, l): return a + l.length(), 0)
 	func tick(dt: float) -> void:
 		var m := length(); if n >= m: return
-		var a := int(n); n = minf(m, n + dt * (90.0 if ui.deck.is_held("A") or ui.deck.is_held("B") else 42.0))
+		var a := int(n); n = minf(m, n + dt * (90.0 if ui.ctl.is_held("A") or ui.ctl.is_held("B") else 42.0))
 		if int(n) / 3 != a / 3: ui.sfx.play("blip")
 	func draw() -> void:
 		var r := ui.box(); ui.frame(r)
@@ -58,29 +65,31 @@ class Menu extends Panel_: ## a list with an arrow. Items are strings or [text, 
 	var art: Callable ## draws beside the list
 	var under: Talk
 	func _init(its: Array, o := {}) -> void: items = its; for k in o: set(k, o[k])
-	func rows() -> int: return mini(items.size(), maxi(3, int((ui.area.size.y - (70.0 if note.is_valid() or under else 14.0) - (16.0 if title != "" else 0.0)) / 15.0)))
+	func rows() -> int: return mini(items.size(), maxi(3, int((ui.area.size.y - (70.0 if note.is_valid() or under else 14.0) - (16.0 if title != "" else 0.0)) / ui.row)))
 	func label(i: int) -> String: return items[i][0] if items[i] is Array else items[i]
 	func rect() -> Rect2:
 		var w := maxf(wide, ui.width(title) + 20.0)
 		for i in items.size(): w = maxf(w, 30.0 + ui.width(label(i)) + (ui.width(items[i][1]) + 10.0 if items[i] is Array and items[i].size() > 1 and items[i][1] != "" else 0.0))
-		w = minf(w, ui.area.size.x - 6.0); var h := rows() * 15.0 + 12.0 + (16.0 if title != "" else 0.0); var a := ui.area
+		w = minf(w, ui.area.size.x - 6.0); var h := rows() * ui.row + 12.0 + (16.0 if title != "" else 0.0); var a := ui.area
 		match side:
 			"left": return Rect2(3, 3, w, h)
 			"mid": return Rect2(floorf((a.size.x - w) / 2.0), maxf(3.0, floorf((a.size.y - h - (50.0 if note.is_valid() else 0.0)) / 2.0)), w, h)
 			"low": return Rect2(a.size.x - w - 4.0, ui.box().position.y - h - 2.0, w, h)
 		return Rect2(a.size.x - w - 3.0, 3, w, h)
 	func draw() -> void:
-		var r := rect(); ui.frame(r); hits = []; var y := r.position.y + 6.0
+		var r := rect(); var H := ui.row; var b0 := floorf(H / 2.0 + 3.5); ui.frame(r); hits = []; var y := r.position.y + 6.0
 		if title != "": ui.text(Vector2(r.position.x + 9.0, y + 10.0), title, Color("a3262e")); y += 16.0
 		var m := rows(); top = clampi(top, maxi(0, at - m + 1), mini(at, maxi(0, items.size() - m)))
 		for i in range(top, mini(items.size(), top + m)):
-			var grey: bool = items[i] is Array and items[i].size() > 2 and items[i][2]; hits.append([Rect2(r.position.x, y, r.size.x, 15), i])
-			if i == at: ui.text(Vector2(r.position.x + 8.0 + (1.0 if fmod(ui.t, 0.8) < 0.4 else 0.0), y + 11.0), "\u25b6", Color("e2443b"))
-			ui.text(Vector2(r.position.x + 17.0, y + 11.0), label(i), Color("9aa0b4") if grey else UI.INK)
-			if items[i] is Array and items[i].size() > 1: ui.text(Vector2(r.end.x - 9.0 - ui.width(items[i][1]), y + 11.0), items[i][1], Color("2a6aa8"))
-			y += 15.0
-		if top > 0: ui.text(Vector2(r.end.x - 14.0, r.position.y + 9.0), "\u2191", Color("9aa0b4"))
+			var grey: bool = items[i] is Array and items[i].size() > 2 and items[i][2]; hits.append([Rect2(r.position.x, y, r.size.x, H), i])
+			if H > 16.0 and i > top: ui.rect(Rect2(r.position.x + 8.0, y, r.size.x - 16.0, 1), Color("e6e2cc"))
+			if i == at: ui.text(Vector2(r.position.x + 8.0 + (1.0 if fmod(ui.t, 0.8) < 0.4 else 0.0), y + b0), "\u25b6", Color("e2443b"))
+			ui.text(Vector2(r.position.x + 17.0, y + b0), label(i), Color("9aa0b4") if grey else UI.INK)
+			if items[i] is Array and items[i].size() > 1: ui.text(Vector2(r.end.x - 9.0 - ui.width(items[i][1]), y + b0), items[i][1], Color("2a6aa8"))
+			y += H
+		if top > 0: ui.text(Vector2(r.end.x - 26.0, r.position.y + 10.0), "\u2191", Color("9aa0b4"))
 		if top + m < items.size() and fmod(ui.t, 0.7) < 0.45: ui.text(Vector2(r.end.x - 14.0, r.end.y - 2.0), "\u25bc", Color("e2443b"))
+		if can_back and side != "low": cross(r)
 		if art.is_valid(): art.call(at, r)
 		if note.is_valid():
 			var b := ui.box(); ui.frame(b); var ls := ui.wrap(note.call(at), b.size.x - 20.0)
@@ -97,6 +106,10 @@ class Menu extends Panel_: ## a list with an arrow. Items are strings or [text, 
 		if items[i] is Array and items[i].size() > 2 and items[i][2]: ui.sfx.play("no"); return
 		ui.sfx.play("sel"); finish(i)
 	func miss() -> void: if can_back and side != "low": ui.sfx.play("back"); finish(-1)
+	var drag := 0.0
+	func slide(dy: float) -> void: ## a long list follows the finger
+		var m := rows(); if items.size() <= m: return
+		drag += dy; var n := int(drag / ui.row); drag -= n * ui.row; top = clampi(top - n, 0, items.size() - m); at = clampi(at, top, top + m - 1)
 
 class Letters extends Panel_: ## spelling grid
 	var title := ""
@@ -105,13 +118,15 @@ class Letters extends Panel_: ## spelling grid
 	var rows: Array = ["ABCDEFGHI", "JKLMNOPQR", "STUVWXYZ0", "abcdefghi", "jklmnopqr", "stuvwxyz ", "123456789"]
 	var x := 0
 	var y := 0
+	var can_back := false
 	func _init(t: String, m: int, w := "", code := false) -> void:
-		title = t; most = m; word = w
+		title = t; most = m; word = w; can_back = code or w != ""
 		if code: rows = ["ABCDEFG", "HJKLMNP", "QRSTUVW", "XYZ"]
 	func draw() -> void:
-		var a := ui.area; var r := Rect2(4, 4, a.size.x - 8.0, minf(a.size.y - 8.0, 62.0 + (rows.size() + 1) * 22.0)); ui.frame(r); hits = []; ui.text(r.position + Vector2(10, 16), title, Color("a3262e")); var cx := floorf(a.size.x / 2.0)
+		var a := ui.area; var w0 := minf(a.size.x - 8.0, 300.0); var h0 := minf(a.size.y - 8.0, 62.0 + (rows.size() + 1) * maxf(22.0, ui.row + 5.0)); var r := Rect2(floorf((a.size.x - w0) / 2.0), floorf((a.size.y - h0) / 2.0), w0, h0); ui.frame(r); hits = []; if can_back: cross(r)
+		ui.text(r.position + Vector2(10, 16), title, Color("a3262e")); var cx := floorf(a.size.x / 2.0)
 		for i in most: var q := Vector2(cx - most * 7.0 + i * 14.0, r.position.y + 40.0); ui.rect(Rect2(q, Vector2(11, 1)), UI.INK if i != word.length() or fmod(ui.t, 0.6) < 0.35 else Color("e2443b")); if i < word.length(): ui.text(q + Vector2(3, -3), word[i])
-		var ch := minf(22.0, (r.size.y - 54.0) / (rows.size() + 1)); var cw := floorf((r.size.x - 16.0) / rows[0].length())
+		var ch := minf(27.0, (r.size.y - 54.0) / (rows.size() + 1)); var cw := floorf((r.size.x - 16.0) / rows[0].length())
 		for j in rows.size() + 1:
 			var L: Array = Array(rows[j].split("")) if j < rows.size() else ["DEL", "DONE"]
 			for i in L.size():
@@ -123,7 +138,9 @@ class Letters extends Panel_: ## spelling grid
 		k = k.trim_prefix("~")
 		if k in ["up", "down", "left", "right"]:
 			var f := float(x) / maxf(1.0, cols(y) - 1.0)
-			if k == "up" or k == "down": var was := cols(y); y = posmod(y + (1 if k == "down" else -1), rows.size() + 1); if cols(y) != was: x = roundi(f * (cols(y) - 1))
+			if k == "up" or k == "down":
+				var was := cols(y); y = posmod(y + (1 if k == "down" else -1), rows.size() + 1)
+				if cols(y) != was: x = roundi(f * (cols(y) - 1))
 			else: x = posmod(x + (1 if k == "right" else -1), cols(y))
 			ui.sfx.play("move")
 		elif k == "A": pick([x, y])
@@ -139,6 +156,7 @@ class Letters extends Panel_: ## spelling grid
 		elif word.length() < most:
 			word += rows[y][x]; ui.sfx.play("sel")
 			if word.length() == most: y = rows.size(); x = 1
+	func close() -> void: ui.sfx.play("back"); finish("")
 	func _end() -> void:
 		var s := word.strip_edges()
 		if s == "": ui.sfx.play("no"); return
@@ -158,7 +176,7 @@ class Park extends Panel_: ## the map, and taxi stops
 			var p: Vector2 = o + spots[i][1] * s; ui.rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), UI.INK); ui.rect(Rect2(p - Vector2(3, 3), Vector2(6, 6)), Color("ffd23f") if i == at else Color.WHITE); hits.append([Rect2(p - Vector2(14, 14), Vector2(28, 28)), i])
 			if i == at and fmod(ui.t, 0.5) < 0.32: ui.rect(Rect2(p - Vector2(7, 7), Vector2(14, 14)), Color("e2443b"), false)
 		var q := o + me * s; if fmod(ui.t, 0.6) < 0.4: ui.rect(Rect2(q - Vector2(3, 3), Vector2(6, 6)), UI.INK); ui.rect(Rect2(q - Vector2(2, 2), Vector2(4, 4)), Color("e2443b"))
-		var b := ui.box(); ui.frame(b); ui.text(b.position + Vector2(10, 16), spots[at][0], Color("a3262e")); var ls := ui.wrap(spots[at][2], b.size.x - 20.0)
+		cross(r.grow(4)); var b := ui.box(); ui.frame(b); ui.text(b.position + Vector2(10, 16), spots[at][0], Color("a3262e")); var ls := ui.wrap(spots[at][2], b.size.x - 20.0)
 		for k in mini(2, ls.size()): ui.text(b.position + Vector2(10, 29 + k * 11), ls[k])
 	func key(k: String) -> void:
 		k = k.trim_prefix("~"); var v: Vector2 = {"up": Vector2.UP, "down": Vector2.DOWN, "left": Vector2.LEFT, "right": Vector2.RIGHT}.get(k, Vector2.ZERO)
@@ -228,7 +246,7 @@ class Wild extends Panel_: ## a ball jumps out of the rough: stop the meter in t
 	func _aim() -> void: zone = randf_range(0.3, 0.86); m = 0.0; dir = 1.0
 	func tick(dt: float) -> void:
 		stage += dt
-		if phase == "in" and stage > 1.5: phase = "aim"; stage = 0.0; msg = "Press A in the green to catch it!"
+		if phase == "in" and stage > 1.5: phase = "aim"; stage = 0.0; msg = "Tap in the green to catch it!"
 		elif phase == "aim": m += dir * dt * speed; if m > 1.0: m = 1.0; dir = -1.0
 		if phase == "aim" and m < 0.0: m = 0.0; dir = 1.0
 		elif phase == "fly" and stage > 0.62:
@@ -239,7 +257,7 @@ class Wild extends Panel_: ## a ball jumps out of the rough: stop the meter in t
 				if tries <= 0: phase = "fled"; msg = "It rolled away into the rough..."; ui.sfx.play("fall")
 				else: phase = "aim"; msg = ["Last try!", "So close! Try again."][tries - 1] if tries < 3 else ""; _aim(); speed *= 1.08
 	func draw() -> void:
-		var a := ui.area; var w := a.size.x; var h := ui.box().position.y - 2.0; var hy := floorf(h * 0.42); var o := ui.off; var W := ui.whole.size.x; ui.rect(Rect2(-o, 0, W, hy), Color(SKY[region])); ui.rect(Rect2(-o, hy, W, a.size.y - hy), Color(LAND[region]))
+		var a := ui.area; var w := a.size.x; var h := ui.box().position.y - 2.0; var hy := floorf(h * 0.42); var o := ui.off.x; var W := ui.whole.size.x; ui.rect(Rect2(-o, -ui.off.y, W, hy + ui.off.y), Color(SKY[region])); ui.rect(Rect2(-o, hy, W, ui.whole.size.y - hy), Color(LAND[region]))
 		for i in 6: ui.rect(Rect2(-o, hy + 4 + i * i * 4, W, 1 + i), Color(LAND[region]).darkened(0.06))
 		var slide := maxf(0.0, 1.0 - stage / 0.6) if phase == "in" else 0.0; var c := Vector2(floorf(w * 0.7 + slide * w * 0.5), hy + 14.0); var me := Vector2(floorf(w * 0.26 - slide * w * 0.5), h - 34.0)
 		var nt := maxi(5, int(W / 52.0)); for i in nt: var n: String = ["meadow.tree", "meadow.tree", "snack.tree", "cove.tree", "dino.tree", "galaxy.tree"][region]; ui.prop(n, Vector2(floorf(W * (0.06 + i * 0.94 / (nt - 1))) - o, hy + 3.0 + (i % 2) * 3.0), 1.0)

@@ -6,11 +6,12 @@ var font: Font = load("res://art/font.fnt")
 var balls: Texture2D = load("res://art/balls.png")
 var area := Rect2(0, 0, 234, 300) ## where menus go
 var whole := Rect2(0, 0, 234, 300) ## all of the picture
-var off := 0.0 ## how far in from the left the menus start, to clear the thumb buttons
+var off := Vector2.ZERO ## where menus start, clear of a phone's notch
+var row := 15.0 ## height of a line you can pick; taller for thumbs
 var home := Vector2.ZERO
 var stack: Array = []
 var sfx: Sfx
-var deck: Deck
+var ctl: Controls
 var t := 0.0
 var hud: Callable
 var iris := -1.0 ## 0 shut .. 1 open; below 0 means not drawn
@@ -30,7 +31,8 @@ func drop(p: Panel_) -> void: stack.erase(p)
 func clear() -> void: ## closes everything without answering
 	while not stack.is_empty(): stack[-1].finish(-1)
 func key(k: String) -> void: if busy(): stack[-1].key(k)
-func tap(p: Vector2) -> void: if busy(): stack[-1].tap(p - Vector2(off, 0))
+func tap(p: Vector2) -> void: if busy(): stack[-1].tap(p - off)
+func slide(dy: float) -> void: if busy(): stack[-1].slide(dy)
 func say(s: String, who := "") -> Variant: return await push(Panel_.Talk.new(s, who))
 func menu(items: Array, o := {}) -> int: var v = await push(Panel_.Menu.new(items, o)); return int(v) if v != null else -1
 func ask(s: String, items: Array = ["YES", "NO"], who := "") -> int: ## text stays while you choose
@@ -80,8 +82,8 @@ func frame(r: Rect2, c := PAPER) -> void: ## a cartridge-era window
 func _draw() -> void:
 	if hud.is_valid(): hud.call(self)
 	if not toast.is_empty():
-		var w := maxf(width(toast[0]), width(toast[2])) + 22.0; var y := minf(0.0, (toast[1] - 0.25) * 120.0); var r := Rect2(4, 4 + y, w, 30 if toast[2] != "" else 19); frame(r, Color("f8e8c0")); text(r.position + Vector2(10, 13), toast[0], Color("5b3a29")); if toast[2] != "": text(r.position + Vector2(10, 24), toast[2], Color("a06a3a"))
-	home = Vector2(off, 0); draw_set_transform(home)
+		var w := maxf(width(toast[0]), width(toast[2])) + 22.0; var y := minf(0.0, (toast[1] - 0.25) * 120.0); var r := Rect2(off.x + 5, off.y + 35 + y, w, 30 if toast[2] != "" else 19); frame(r, Color("f8e8c0")); text(r.position + Vector2(10, 13), toast[0], Color("5b3a29")); if toast[2] != "": text(r.position + Vector2(10, 24), toast[2], Color("a06a3a"))
+	home = off; draw_set_transform(home)
 	for p in stack: p.draw()
 	home = Vector2.ZERO; draw_set_transform(home)
 	if flash > 0.0: draw_rect(whole, Color(1, 1, 1, flash))
