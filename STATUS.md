@@ -2,7 +2,7 @@
 
 Second version: free movement in every direction with an invisible thumb stick, and a picture that fills the phone. Live since 2026-12-22 at https://cart-blanche-pocket.onrender.com on the free Render plan, from the public repo Weston-Gunningham/cart-blanche-pocket.
 
-Riding in friends' carts was added on 2026-12-22. It is built and committed here. Compare `git log origin/main` with `git log` to see whether it is live yet.
+Riding in friends' carts was added on 2026-12-22 and is live.
 
 ## Checked
 
