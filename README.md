@@ -14,7 +14,7 @@ A retro, top-down version of [Cart Blanche](../CartBlanche/README.md), made with
 npm start
 ```
 
-Open http://localhost:8791. A phone on the same Wi-Fi can use this computer's network address with port 8791, if the firewall allows it. If `build/web` is missing, run `npm run build` first.
+Open http://localhost:8791 on this computer. `localhost` never works from a phone. A phone on the same Wi-Fi needs this computer's network address instead, in the form `http://<address>:8791`, while the server is running. Find it with `ipconfig`, under IPv4. If `build/web` is missing, run `npm run build` first.
 
 ## Controls
 

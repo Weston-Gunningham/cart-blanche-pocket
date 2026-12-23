@@ -27,6 +27,7 @@ Godot 4.7 game in `project/`, plus Node tools that draw all its art and a small 
 - After changing a hole: `node tools/world.mjs`, then for that course `./g.sh --headless --path project -s res://tests/bake.gd -- <0-4>`, then `npm run test:play`, then look at it.
 - After adding a script with a new `class_name`: `./g.sh --headless --path project --import`.
 - A new version changes the holes for everyone, so friends must be on the same version.
+- The game must start over plain http too, for phones on the same Wi-Fi. `build.mjs` patches the engine's audio for that and stops if the engine text has changed.
 - All art is original. No characters, names or tiles from other games.
 
 ## Debugging

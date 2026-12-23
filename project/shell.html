@@ -25,7 +25,7 @@ canvas{display:block;outline:none;image-rendering:pixelated;touch-action:none}
 $GODOT_HEAD_INCLUDE
 </head>
 <body>
-<canvas id="canvas" tabindex="0">Your browser can't show this game.</canvas>
+<canvas id="canvas" tabindex="0">Cart Blanche Pocket, a mini golf game.</canvas>
 <div id="edge"></div>
 <div id="load"><img src="index.icon.png" alt=""><div id="bar"><i></i></div><div id="msg" role="status">Mowing 90 greens...</div></div>
 <script src="$GODOT_URL"></script>
@@ -36,8 +36,12 @@ addEventListener('contextmenu',(e)=>e.preventDefault()); for(const n of ['touchm
 window.edges=()=>{const c=getComputedStyle(el('edge')),d=devicePixelRatio||1;return ['Top','Right','Bottom','Left'].map((k)=>(parseFloat(c['padding'+k])||0)*d).join(',')};
 window.canfull=()=>!!(document.fullscreenEnabled||document.webkitFullscreenEnabled); window.isfull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement)||matchMedia('(display-mode:fullscreen),(display-mode:standalone)').matches||navigator.standalone===true;
 window.full=(on)=>{const r=document.documentElement;try{const p=on?(r.requestFullscreen||r.webkitRequestFullscreen).call(r,{navigationUI:'hide'}):(document.exitFullscreen||document.webkitExitFullscreen).call(document);if(p&&p.catch)p.catch(()=>{})}catch{}};
+// Sends an invite link: 'shared', 'copied', or '' when neither is possible.
+window.invite=(room)=>{const u=location.origin+location.pathname+'?room='+room;if(navigator.share){navigator.share({title:'Cart Blanche Pocket',text:'Play mini golf with me! Room '+room,url:u}).catch(()=>{});return 'shared'}if(navigator.clipboard){navigator.clipboard.writeText(u).catch(()=>{});return 'copied'}
+  const t=document.createElement('textarea');t.value=u;t.style.cssText='position:fixed;opacity:0;font-size:16px;user-select:text;-webkit-user-select:text';document.body.append(t);t.select();t.setSelectionRange(0,u.length);let ok=false;try{ok=document.execCommand('copy')}catch{}t.remove();el('canvas').focus();return ok?'copied':''};
 addEventListener('touchend',()=>{if(canfull()&&!isfull())full(true)},{once:true});
-const lost=Engine.getMissingFeatures({threads:THREADS});
+// The engine also asks for https. Only one sound feature needs it, and tools/build.mjs teaches the engine to do without, so a phone on the same Wi-Fi can play over plain http.
+const lost=Engine.getMissingFeatures({threads:THREADS}).filter((t)=>!t.startsWith('Secure Context'));
 if(lost.length){bar.parentNode.hidden=true;say('This browser is missing something the game needs: '+lost.join(', ')+'. Try an up-to-date Safari or Chrome.')}
 else new Engine(CONF).startGame({onProgress(a,b){bar.style.width=(b>0?Math.min(100,a/b*100):Math.min(90,a/2e5))+'%';if(b>0&&a>=b)say('Placing gnomes...')}}).then(()=>{el('load').remove();el('canvas').focus()},(e)=>{bar.parentNode.hidden=true;say('The game could not start. Reload the page to try again.');console.error(e)});
 </script>

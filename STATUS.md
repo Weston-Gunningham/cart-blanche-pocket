@@ -17,6 +17,7 @@ Second version: free movement in every direction with an invisible thumb stick, 
 | In the browser, first version only | Hitting with keys, result screen, shop counter, parcels, taxi, golfer card, ball bag |
 | Pretend fingers | Eight walking angles, a full circle in the cart, sliding along things in the way, tap to walk, tap a door, every button, pull back and let go |
 | A pretend friend | Glides, faces the way they drive, and leaves cleanly |
+| Opened by network address, as a phone on the same Wi-Fi would | Starts, plays sounds, opens an online room. Checked from this computer, not from a phone. Before this it refused to start |
 | Screens | Phone upright, phone sideways, desktop, and an iPhone notch and home bar made up for the test |
 | Speed | About 8 to 11 ms a typical frame on this computer. The test browser itself only showed about 27 pictures a second, so smoothness on a phone is not proven |
 | Sound | Effects play, and tunes start again when they end |

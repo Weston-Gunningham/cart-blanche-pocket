@@ -621,8 +621,9 @@ func _wait_net() -> void:
 	net.close(); await ui.say({"missing": "There is no room with that code. Check it with your friend.", "full": "That room is full. Four is the most.", "taken": "That code was just taken. Try again.", "busy": "The Link Club is packed. Try again in a minute."}.get(net_why, "Can't reach the Link Club right now. Check your connection."))
 func _share() -> void:
 	if not OS.has_feature("web"): return
-	JavaScriptBridge.eval("(()=>{const u=location.origin+location.pathname+'?room=%s';if(navigator.share)navigator.share({title:'Cart Blanche Pocket',text:'Play mini golf with me! Room %s',url:u}).catch(()=>{});else if(navigator.clipboard)navigator.clipboard.writeText(u).catch(()=>{});})()" % [net.room, net.room], true)
-	if str(JavaScriptBridge.eval("navigator.share?'1':'0'", true)) == "0": ui.toast = ["Invite link copied", 2.5, "Paste it to a friend"]
+	var how := str(JavaScriptBridge.eval("invite('%s')" % net.room, true))
+	if how == "copied": ui.toast = ["Invite link copied", 2.5, "Paste it to a friend"]
+	elif how == "": ui.toast = ["Room %s" % net.room, 4.0, "Tell your friend this code"]
 func _hang_up() -> void:
 	stop_round(); net.close()
 	for id in peers.keys(): _left(id)
