@@ -2,10 +2,10 @@ class_name Brain extends RefCounted
 ## Picks shots for computer players. It only tries shots with the same physics you play with,
 ## then adds a human-sized miss, so a weak rival loses for believable reasons.
 const TIERS := [
-	{"id": "wobbles", "name": "Wobbles", "tag": "Rookie", "blurb": "Steers with hope.", "ang": 5.5, "pow": 0.17, "looks": 12, "refine": 0, "think": 1.4},
-	{"id": "dents", "name": "Dents", "tag": "Casual", "blurb": "Has hit every windmill at least once.", "ang": 3.2, "pow": 0.12, "looks": 24, "refine": 6, "think": 1.2},
-	{"id": "duchess", "name": "The Duchess", "tag": "Pro", "blurb": "Reads slopes. Judges your shoes.", "ang": 1.5, "pow": 0.06, "looks": 48, "refine": 18, "think": 1.0},
-	{"id": "cupzilla", "name": "Cupzilla", "tag": "Legend", "blurb": "Plays three bounces ahead.", "ang": 0.6, "pow": 0.028, "looks": 90, "refine": 36, "think": 0.8},
+	{"id": "wobbles", "name": "Wobbles", "tag": "Rookie", "blurb": "Steers with hope.", "ang": 9.0, "pow": 0.26, "looks": 9, "refine": 0, "think": 1.2},
+	{"id": "dents", "name": "Dents", "tag": "Casual", "blurb": "Has hit every windmill at least once.", "ang": 3.6, "pow": 0.13, "looks": 22, "refine": 6, "think": 1.2},
+	{"id": "duchess", "name": "The Duchess", "tag": "Pro", "blurb": "Reads slopes. Judges your shoes.", "ang": 1.5, "pow": 0.06, "looks": 48, "refine": 18, "think": 1.5},
+	{"id": "cupzilla", "name": "Cupzilla", "tag": "Legend", "blurb": "Plays three bounces ahead.", "ang": 0.5, "pow": 0.022, "looks": 90, "refine": 30, "think": 1.9, "sure": 4, "most": 170},
 ]
 var hole: Hole
 var nav: Nav
@@ -24,6 +24,10 @@ var _a := 0.0
 var _p := 0.0
 var _here := 0.0
 var _n := 0
+var _sims := 0
+var _chk := -1 ## which slightly-off copy of a sinking shot is being tried, or -1
+var _cand := [0.0, 0.0]
+var _sum := 0.0
 
 func _init(hh: Hole, nn: Nav, b: Ball, clock: float, tr: Dictionary, r: RandomNumberGenerator) -> void:
 	hole = hh; nav = nn; ball = b; t = clock; tier = tr; rnd = r; _here = nav.dist(b.x, b.y); var to := (hh.cup - Vector2(b.x, b.y)).angle(); var straight := hh.cup.distance_to(Vector2(b.x, b.y)); var dirs: Array = []
@@ -44,10 +48,13 @@ static func pow_for(d: float) -> float: ## power that rolls about d pixels on fl
 	return Hole.speed_power(sqrt(2.0 * 118.0 * maxf(4.0, d)) * (1.0 + d * 0.0011))
 
 func _next() -> void:
-	if _i >= _list.size() + tier.refine or best_s < -900.0: done = true; return
+	_chk = -1
+	if _i >= _list.size() + tier.refine or best_s < -900.0 or _sims > tier.get("most", 999): done = true; return
 	if _i < _list.size(): _a = _list[_i][0]; _p = _list[_i][1]
 	else: var w := 1.0 - float(_i - _list.size()) / float(tier.refine); _a = best_a + (rnd.randf() - 0.5) * 0.22 * w; _p = clampf(best_p + (rnd.randf() - 0.5) * 0.2 * w, 0.03, 1.0)
-	_i += 1; _b = ball.copy(); _b.shoot(_a, _p); _n = 0
+	_i += 1; _roll()
+func _roll() -> void: _b = ball.copy(); _b.shoot(_a, _p); _n = 0; _sims += 1
+func _nudge() -> void: _a = _cand[0] + [1.0, -1.0, 0.0, 0.0][_chk] * deg_to_rad(tier.ang) * 1.3; _p = clampf(_cand[1] * (1.0 + [0.0, 0.0, 1.0, -1.0][_chk] * tier.pow * 1.3), 0.02, 1.0); _roll()
 
 ## Work for a while. Returns true when finished.
 func think(usec: int) -> bool:
@@ -57,6 +64,11 @@ func think(usec: int) -> bool:
 			hole.step(_b, t + _n * Hole.DT); _n += 1
 			if _b.st != Ball.ROLL and _b.st != Ball.HELD:
 				var s := -1000.0 if _b.st == Ball.CUP else (_here + 160.0 if _b.st != Ball.REST else nav.dist(_b.x, _b.y)); s += _p * 6.0
+				if _chk < 0 and s < -900.0 and tier.get("sure", 0) > 0: _cand = [_a, _p]; _sum = s; _chk = 0; _nudge(); break ## it drops: would it still drop a little off line?
+				if _chk >= 0:
+					_sum += s; _chk += 1
+					if _chk < tier.sure: _nudge(); break
+					_a = _cand[0]; _p = _cand[1]; s = _sum / (tier.sure + 1)
 				if s < best_s: best_s = s; best_a = _a; best_p = _p
 				_next(); break
 		if usec > 0 and Time.get_ticks_usec() - t0 > usec: break

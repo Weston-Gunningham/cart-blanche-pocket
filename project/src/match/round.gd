@@ -48,7 +48,7 @@ func finish(p: Golfer, n: int) -> void:
 	if kind == "online" and limit == 0.0 and g.net.host and players.any(func(q): return not q.fin): limit = g.clock + 90.0; g.net.send({"k": "lim", "i": i, "t": limit})
 func update(dt: float) -> void:
 	if state == "play":
-		var budget := 11000 if turbo else 3000; var busy := 0
+		var budget := int((11000 if turbo else 4000) * g.speed); var busy := 0
 		for p in players: if p.tier >= 0 and not p.fin and p.brain and not p.brain.done: busy += 1
 		for p in players:
 			if p.ball == null: continue

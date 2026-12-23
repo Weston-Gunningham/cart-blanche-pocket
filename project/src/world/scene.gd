@@ -156,7 +156,7 @@ func _ball(g) -> void:
 	var z := b.z; var q := p
 	if b.st == Ball.HELD and b.how == "loop": var k := 1.0 - b.hold / b.hold_t; q = Vector2(world.pos[g.hole]) * 16.0 + Vector2(b.hx, b.hy) + Vector2(sin(k * TAU) * 14.0, 0); z = 24.0 - cos(k * TAU) * 22.0
 	shade(p + Vector2(0, 3), 5.0, 2.6, 0.35); var f := int(g.roll / 5.0) % 4; draw_texture_rect_region(balls, Rect2(floorf(q.x - 6.0), floorf(q.y - 7.0 - z), 12, 12), Rect2(f * 12, int(g.look.ball) * 12, 12, 12))
-	if g.tag >= 0 and b.st == Ball.REST: hoop(p + Vector2(0, 1), 8.0 + sin(clock * 4.0) * 0.8, 0, TAU, COLS[g.tag], 1.0)
+	if g.tag >= 0 and b.st == Ball.REST: hoop(p + Vector2(0, 1), 8.0 + sin(clock * 4.0) * 0.8, 0, TAU, COLS[g.tag % 4], 1.0)
 func _aim() -> void:
 	var b: Vector2 = aim.pos; var u := Vector2(cos(aim.ang), sin(aim.ang)); var n := 4 + int(aim.pow * 7.0); var o := fmod(clock * 14.0, 8.0)
 	for i in n: var q := b + u * (11.0 + i * 8.0 + o); var s := 2.0 if i < n - 1 else 3.0; draw_rect(Rect2((q - Vector2(s, s) / 2.0 - Vector2.ONE).floor(), Vector2(s + 2, s + 2)), Color(INK, 0.8)); draw_rect(Rect2((q - Vector2(s, s) / 2.0).floor(), Vector2(s, s)), Color.WHITE.lerp(Color("ff5040"), aim.pow))

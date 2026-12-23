@@ -179,7 +179,13 @@ class Card extends Panel_: ## the scorecard
 	var title := ""
 	var last := false
 	var wait := 0.0
-	func tick(dt: float) -> void: if wait > 0.0: wait -= dt; if wait <= 0.0: finish(true)
+	var least := 0.0 ## online: seconds it stays up, so a quick leader can't skip it for everyone
+	var told := false ## for the autopilot
+	func tick(dt: float) -> void:
+		least -= dt
+		if wait > 0.0:
+			wait -= dt
+			if wait <= 0.0: finish(true)
 	func draw() -> void:
 		var a := ui.area; var n := pars.size(); var h := 34.0 + n_rows() * (14.0 + (rows.size() + 1) * 13.0); var w := a.size.x - 8.0; if w > 300.0: w = 300.0
 		var r := Rect2(floorf((a.size.x - w) / 2.0), maxf(3.0, floorf((a.size.y - h) / 2.0)), w, h); ui.frame(r); ui.text(r.position + Vector2(10, 16), title, Color("a3262e")); var y := r.position.y + 24.0; var c0 := 62.0; var cw := floorf((w - c0 - 34.0) / 9.0)
@@ -197,9 +203,10 @@ class Card extends Panel_: ## the scorecard
 					ui.text(p, s, Color("7d859c") if par else (Color("c2551a") if v > int(pars[i]) else UI.INK))
 				if part == n_rows() - 1: var s := str(pars.reduce(func(x, z): return x + z, 0)) if par else str(rows[q - 1][3]); ui.text(Vector2(r.end.x - 28.0, y + 9.0), s, Color("7d859c") if par else UI.INK)
 				y += 13.0
-		if fmod(ui.t, 0.7) < 0.45: ui.text(r.end + Vector2(-15, -4), "\u25bc", Color("e2443b"))
+		if least <= 0.0 and fmod(ui.t, 0.7) < 0.45: ui.text(r.end + Vector2(-15, -4), "\u25bc", Color("e2443b"))
 	func n_rows() -> int: return int(ceilf(pars.size() / 9.0))
-	func key(k: String) -> void: if k in ["A", "B", "menu"]: ui.sfx.play("move"); finish(true)
+	func key(k: String) -> void:
+		if least <= 0.0 and k in ["A", "B", "menu"]: ui.sfx.play("move"); finish(true)
 	func miss() -> void: key("A")
 
 class Wild extends Panel_: ## a ball jumps out of the rough: stop the meter in the green to catch it

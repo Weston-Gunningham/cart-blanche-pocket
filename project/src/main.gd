@@ -58,6 +58,7 @@ func _ready() -> void:
 	if OS.has_feature("web"): link_room = str(JavaScriptBridge.eval("(new URLSearchParams(location.search).get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4)", true))
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--room="): link_room = a.get_slice("=", 1)
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--auto="): auto = a.get_slice("=", 1); speed = 1.0 if auto == "on" else 8.0; Engine.time_scale = speed; Save.d.name = "Robo" if auto == "on" else "AUTO"
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--for="): get_tree().create_timer(a.get_slice("=", 1).to_float(), true, false, true).timeout.connect(get_tree().quit) ## a test copy that closes itself
 	sfx.music("title"); scene.actors = [me]
 	_dev()
 func _me_sound(s: String) -> void: sfx.play(s)
@@ -362,8 +363,8 @@ var banner: Array = []
 func show_card(r: Round) -> void:
 	locked += 1; if mode != "walk": _to_walk()
 	if r.kind == "round" or r.kind == "online":
-		var c := Panel_.Card.new(); c.pars = r.pars; c.names = r.order.map(func(h): return h + 1); c.title = world.courses[r.course].name; c.last = r.i == r.order.size() - 1; for p in r.players: c.rows.append([p.name, Scene.COLS[p.tag % 4].darkened(0.25), p.scores, r.total(p)])
-		if r.kind == "online": c.wait = 8.0
+		var c := Panel_.Card.new(); c.pars = r.pars; c.names = r.order.map(func(h): return h + 1); c.title = world.courses[r.course].name; c.last = r.i == r.order.size() - 1; for p in r.players: c.rows.append([p.name.trim_prefix("The "), Scene.COLS[p.tag % 4].darkened(0.25), p.scores, r.total(p)])
+		if r.kind == "online": c.wait = 8.0; c.least = 3.0
 		if sfx.song != "card" and c.last: sfx.music("card")
 		await ui.push(c)
 	locked -= 1
@@ -720,7 +721,7 @@ func _auto(dt: float) -> void:
 	if auto_quiet > 90.0: auto_quiet = 0.0; print("SLOW mode ", mode, " locked ", locked, " ", round.players.map(func(p): return [p.name, p.strokes, p.fin, p.ball.st if p.ball else -1, p.lost, p.walker.tile, p.walker.route.size(), p.walker.busy, p.walker.free_pos, p.at() / 16.0 if p.ball else 0, p.brain != null and p.brain.done, p.waits]) if round else "")
 	if mode == "title": start_game(); return
 	if ui.busy():
-		if ui.stack[-1] is Panel_.Card: auto_quiet = 0.0; print("CARD ", ui.stack[-1].title, " ", ui.stack[-1].rows.map(func(r): return [r[0], r[2], r[3]]))
+		if ui.stack[-1] is Panel_.Card and not ui.stack[-1].told: ui.stack[-1].told = true; auto_quiet = 0.0; print("CARD ", ui.stack[-1].title, " ", ui.stack[-1].rows.map(func(r): return [r[0], r[2], r[3]]))
 		ui.key("A"); return
 	if locked > 0: return
 	if round == null:
