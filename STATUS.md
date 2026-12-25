@@ -2,7 +2,7 @@
 
 Fourth version: all six sports polished. Balls with a dark outline and a pale rim, shadows that follow the height, marks where a ball lands, names that keep out of each other's way, a sound of its own for every material, and music that steps back for the hits that matter.
 
-**Not live yet.** The live game at https://cart-blanche-pocket.onrender.com is still the third version (commit `b7ecc11`). This one goes there when `main` is pushed, and that waits for the owner's yes.
+**Live** at https://cart-blanche-pocket.onrender.com since 2026-12-25 (commit `8bce9ba`). Checked there: every file is the same as in `build/web`, the game starts without errors, and two connections in one room hear each other. No match was played on the live address.
 
 ## Checked in this version
 
