@@ -1,7 +1,7 @@
 {
-  "name": "cart-blanche-pocket",
+  "name": "sports-world",
   "version": "1.0.0",
-  "description": "A retro mini golf world: 90 holes, people, carts, rivals and online play. Made with Godot.",
+  "description": "A retro sports world: minigolf, tennis, pickleball, volleyball, HORSE and bowling, with carts, rivals and online play. Made with Godot.",
   "type": "module",
   "private": true,
   "scripts": {
@@ -11,6 +11,10 @@
     "squeeze": "node tools/squeeze.mjs",
     "test": "node --test tests/server.test.mjs",
     "test:play": "node tests/play.mjs",
+    "test:sports": "node tests/side.mjs sports",
+    "test:matches": "node tests/side.mjs matches",
+    "test:pair": "node tests/pair.mjs",
+    "test:trees": "bash g.sh --headless --path project -s res://tests/trees.gd --",
     "test:rides": "bash g.sh --headless --path project -s res://tests/rides.gd --",
     "test:online": "node tests/online.mjs"
   },

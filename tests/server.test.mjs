@@ -11,7 +11,7 @@ class Phone { // one player
   close() { this.ws.close(); }
 }
 test('serves the game, squeezed when the browser allows it', async () => {
-  assert.equal((await fetch(U + '/health')).status, 200); const r = await fetch(U + '/'); assert.equal(r.status, 200); assert.match(await r.text(), /Cart Blanche/);
+  assert.equal((await fetch(U + '/health')).status, 200); const r = await fetch(U + '/'); assert.equal(r.status, 200); assert.match(await r.text(), /Sports World/);
   assert.equal((await fetch(U + '/', { headers: { 'if-none-match': r.headers.get('etag') } })).status, 304);
   if (fs.existsSync(path.join(R, 'build/web/index.wasm.br'))) assert.equal((await fetch(U + '/index.wasm', { method: 'HEAD', headers: { 'accept-encoding': 'br' } })).headers.get('content-encoding'), 'br');
 });

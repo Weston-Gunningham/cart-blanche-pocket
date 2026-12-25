@@ -1,6 +1,6 @@
 // The cart, drawn from sixteen sides. It is a small model of boxes and wheels, looked at from above and turned a bit each time.
 // Cells are 40x50, or 48x56 for the wider one two people share. Columns: right, then clockwise. Rows: behind the rider, in front of the rider, then both again with the wheels turned.
-import { Img } from './px.mjs'; import { P, person, key } from './people.mjs';
+import { Img, lite } from './px.mjs'; import { P, person, paintKey, tone } from './people.mjs';
 const ONE = { KW: 40, KH: 50, BASE: 40 }, TWO = { KW: 48, KH: 56, BASE: 46 }, TILT = 0.45, SEAT = [-3, 0, 9];
 const RISE = Math.sqrt(1 - TILT * TILT);
 const paint = [P.L, P.v, P.V], cream = ['#fff2d0', '#f0e2c0', '#c9b48a'], dark = ['#565f78', '#3b4058', '#2a2d44'], white = ['#ffffff', '#e4e8f4', '#b4bace'], tan = ['#c98a5a', '#a86a42', '#7d4a2c'], steel = [P.w, P.W, P.g];
@@ -26,13 +26,13 @@ export function cartSheet(pair = false) {
     const dot = (X, Y, Z, col, g, lift = up) => {
       const sx = Math.round(KW / 2 - 0.5 + X * c - Y * s), sy = Math.round(BASE + (X * s + Y * c) * TILT - (Z + lift)); if (sx < 0 || sy < 0 || sx >= KW || sy >= KH) return; const d = deep(X, Y, Z), l = L[g === 9 || d >= mine ? 1 : 0], i = sy * KW + sx; if (d > l.z[i]) { l.z[i] = d; l.c[i] = col; l.g[i] = g; }
     };
-    const lit = (nx, ny, set) => { const gx = nx * c - ny * s, gy = nx * s + ny * c, v = -gx * 0.55 + gy * 0.5; return v > 0.15 ? set[1] : set[2]; };
+    const low = (set, Z) => (Array.isArray(set) && set[2] === 254 ? set : lite(set, -0.16 * Math.max(0, 1 - Z / 12))); const lit = (nx, ny, set) => { const gx = nx * c - ny * s, gy = nx * s + ny * c, v = -gx * 0.55 + gy * 0.5; return v > 0.15 ? set[1] : set[2]; };
     const H = 0.45;
     for (const [x0, x1, y0, y1, z0, z1, set, g, slope] of boxes) {
       const top = (X) => z1 - (slope ? slope * Math.max(0, (X - x0) / (x1 - x0)) ** 1.4 : 0);
       for (let X = x0; X <= x1; X += H) for (let Y = y0; Y <= y1; Y += H) dot(X, Y, top(X), set[0], g);
-      for (let X = x0; X <= x1; X += H) for (let Z = z0; Z <= top(X); Z += H) { dot(X, y0, Z, lit(0, -1, set), g); dot(X, y1, Z, lit(0, 1, set), g); }
-      for (let Y = y0; Y <= y1; Y += H) for (const [X, n] of [[x0, -1], [x1, 1]]) for (let Z = z0; Z <= top(X); Z += H) dot(X, Y, Z, lit(n, 0, set), g);
+      for (let X = x0; X <= x1; X += H) for (let Z = z0; Z <= top(X); Z += H) { dot(X, y0, Z, low(lit(0, -1, set), Z), g); dot(X, y1, Z, low(lit(0, 1, set), Z), g); }
+      for (let Y = y0; Y <= y1; Y += H) for (const [X, n] of [[x0, -1], [x1, 1]]) for (let Z = z0; Z <= top(X); Z += H) dot(X, Y, Z, low(lit(n, 0, set), Z), g);
     }
     for (const [X, Y, Z, col] of lamps) for (let i = -1; i <= 1; i += 0.5) for (let j = -1; j <= 1; j += 0.5) dot(X, wide(Y) + i, Z + j, col, 8);
     for (const [X, Y] of post) for (let Z = 9; Z < (pair ? 34 : 31); Z += H) for (const o of [0, 0.7]) dot(X, wide(Y) + o * Math.sign(-Y), Z, o ? P.W : P.g, 10);
@@ -46,7 +46,7 @@ export function cartSheet(pair = false) {
       // a dark line round the outside, and wherever one part stands well in front of another
       const e = o.copy(); const at = (x, y) => (x < 0 || y < 0 || x >= KW || y >= KH ? null : l.c[y * KW + x]);
       for (let y = 0; y < KH; y++) for (let x = 0; x < KW; x++) { const i = y * KW + x; let edge = false; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = at(x + dx, y + dy), j = (y + dy) * KW + x + dx; if (!l.c[i]) { if (n) edge = true; } else if (n && l.g[i] !== l.g[j] && l.z[j] - l.z[i] > 1.1 && l.g[i] !== 9) edge = true; } if (edge) e.set(x, y, P.K); }
-      S.blit(e, q * KW, (f * 2 + k) * KH);
+      S.blit(tone(e, { light: false, line: 0.72 }), q * KW, (f * 2 + k) * KH);
     });
   }
   return S;
@@ -54,5 +54,5 @@ export function cartSheet(pair = false) {
 // A whole cart with somebody in it, the way the game puts it together.
 export function rider(people, carts, q, f, look, pt) {
   const { KW, KH, BASE } = ONE, a = q * Math.PI / 8, c = Math.cos(a), s = Math.sin(a), d = Math.abs(s) > 0.5 ? (s > 0 ? 0 : 1) : 2, o = new Img(KW, KH), at = (r) => o.blit(carts, 0, 0, { sx: q * KW, sy: r * KH, w: KW, h: KH });
-  at(f * 2); o.blit(person(people, { ...look, dir: d }), Math.round(KW / 2 - 8 + SEAT[0] * c), Math.round(BASE + SEAT[0] * s * TILT - SEAT[2] - 18) - f, { h: 18, flip: d === 2 && c > 0 }); at(f * 2 + 1); pt.forEach((x, i) => o.swap(key(11 + i), x)); return o;
+  at(f * 2); o.blit(person(people, { ...look, dir: d }), Math.round(KW / 2 - 8 + SEAT[0] * c), Math.round(BASE + SEAT[0] * s * TILT - SEAT[2] - 18) - f, { h: 18, flip: d === 2 && c > 0 }); at(f * 2 + 1); pt.forEach((x, i) => paintKey(o, 11 + i, x)); return o;
 }

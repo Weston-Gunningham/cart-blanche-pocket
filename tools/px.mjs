@@ -36,3 +36,23 @@ function png(o) {
   for (let y = 0; y < o.h; y++) Buffer.from(o.d.buffer, y * o.w * 4, o.w * 4).copy(raw, y * (o.w * 4 + 1) + 1);
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), ch('IHDR', h), ch('IDAT', zlib.deflateSync(raw, { level: 9 })), ch('IEND', Buffer.alloc(0))]);
 }
+// ---- light and texture, added on top of the flat drawings
+const INKY = [26, 28, 44], inky = (c) => c[0] === INKY[0] && c[1] === INKY[1] && c[2] === INKY[2];
+const hash = (x, y, s = 0) => { let h = (x * 374761393 + y * 668265263 + s * 1274126177) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+export const lite = (c, k) => { const q = hex(c); return [0, 1, 2].map((i) => Math.max(0, Math.min(255, Math.round(k > 0 ? q[i] + (255 - q[i]) * k : q[i] * (1 + k))))).concat(q[3] ?? 255); };
+// Smooth noise that repeats every P dots, so patches join without a seam. f(x, y, cell)
+export const pnoise = (seed, P = 64) => { const r = rng(seed), g = Array.from({ length: 8192 }, r); return (x, y, c) => { const n = P / c, X = x / c, Y = y / c, a = Math.floor(X), b = Math.floor(Y), f = X - a, h = Y - b, s = f * f * (3 - 2 * f), t = h * h * (3 - 2 * h), v = (i, j) => g[((((j % n) + n) % n) * n + (((i % n) + n) % n) + c * 97) & 8191]; return (v(a, b) * (1 - s) + v(a + 1, b) * s) * (1 - t) + (v(a, b + 1) * (1 - s) + v(a + 1, b + 1) * s) * t; }; };
+// Three-step speckle, so flat fills look like a material and the picture still squeezes well.
+export function grain(o, amt = 0.05, seed = 1) { for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) { const i = (y * o.w + x) * 4; if (o.d[i + 3] < 255) continue; const v = hash(x, y, seed), k = v < 0.22 ? -amt : v > 0.8 ? amt : 0; if (k) for (let j = 0; j < 3; j++) o.d[i + j] = Math.max(0, Math.min(255, o.d[i + j] * (1 + k) + (k > 0 ? 3 : 0))); } return o; }
+// Rounds every shape: the side towards the top left catches the light, the other side falls into shade.
+export function relight(o, { k = 0.2, r = 5, speck = 0.045, foot = 0.1, seed = 3 } = {}) {
+  const { w, h } = o, D = new Float32Array(w * h).fill(99), at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : D[y * w + x]), px = (i) => o.d.subarray(i * 4, i * 4 + 4);
+  for (let i = 0; i < w * h; i++) { const c = px(i); if (c[3] < 255 || inky(c)) D[i] = 0; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (D[i]) D[i] = Math.min(D[i], at(x - 1, y) + 1, at(x, y - 1) + 1, at(x - 1, y - 1) + 1.4, at(x + 1, y - 1) + 1.4); }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const i = y * w + x; if (D[i]) D[i] = Math.min(D[i], at(x + 1, y) + 1, at(x, y + 1) + 1, at(x + 1, y + 1) + 1.4, at(x - 1, y + 1) + 1.4); }
+  const H = D.map((v) => Math.sqrt(Math.min(v, r) / r)), q = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : H[y * w + x]); let y0 = h, y1 = 0; for (let i = 0; i < w * h; i++) if (D[i]) { const y = (i / w) | 0; y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!D[i]) continue; const gx = q(x + 1, y) - q(x - 1, y), gy = q(x, y + 1) - q(x, y - 1); let v = Math.max(-1, Math.min(1, gx * 0.9 + gy * 0.8)) * k; v += (0.35 - (y - y0) / Math.max(1, y1 - y0)) * foot; const n = hash(x, y, seed); v += n < 0.25 ? -speck : n > 0.8 ? speck : 0; v = Math.round(v * 28) / 28; const c = px(i); for (let j = 0; j < 3; j++) c[j] = Math.max(0, Math.min(255, v > 0 ? c[j] + (255 - c[j]) * v * 0.75 : c[j] * (1 + v))); }
+  return o;
+}
+// Turns hard black lines into a deep shade of whatever they surround.
+export function soften(o, k = 0.68) { const q = o.copy(), dark = [22, 20, 38]; for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) { const c = q.get(x, y); if (!c[3] || !inky(c)) continue; let n = 0; const s = [0, 0, 0]; for (const [dx, dy, m] of [[1, 0, 2], [-1, 0, 2], [0, 1, 2], [0, -1, 2], [1, 1, 1], [-1, 1, 1], [1, -1, 1], [-1, -1, 1]]) { const e = q.get(x + dx, y + dy); if (e[3] < 255 || inky(e)) continue; n += m; for (let j = 0; j < 3; j++) s[j] += e[j] * m; } if (n) o.set(x, y, [0, 1, 2].map((j) => Math.round((s[j] / n) * (1 - k) + dark[j] * k)).concat(c[3])); } return o; }

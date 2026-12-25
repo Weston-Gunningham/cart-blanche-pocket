@@ -4,6 +4,7 @@ signal key(k: String)            ## A, B, menu, map, join, up, right, down, left
 signal tapped(p: Vector2)
 signal pulled(p: Vector2, from: Vector2) ## while aiming
 signal let_go
+signal flicked(v: Vector2)      ## a finger that leaves the glass in a hurry, during a match: which way, and how hard up to 1
 signal slid(dy: float)           ## a finger moving over an open panel
 const INK := Color("1a1c2c")
 const DN := ["up", "right", "down", "left"]
@@ -16,6 +17,7 @@ var dirs: Array[String] = [] ## arrows held, most recent last
 var rep := 0.0
 var fingers := {} ## finger -> {from, now, kind, t, b}. Kinds: "" not sure yet, stick, aim, panel
 var aiming := false ## a slide pulls the shot back instead of walking
+var flicks := false ## quick swipes count as swings
 var panel := false ## something is open on top
 var thumbs := DisplayServer.is_touchscreen_available() ## played with fingers
 var spots := {} ## name -> Rect2 of the buttons showing now
@@ -31,7 +33,7 @@ var stick: Vector2: ## up to 1 long
 		if v != Vector2.ZERO: return v.normalized()
 		for i in fingers:
 			var f: Dictionary = fingers[i]
-			if f.kind == "stick": v = f.now - f.from; return v.normalized() * clampf((v.length() - 3.0) / (REACH - 3.0), 0.0, 1.0)
+			if f.kind == "stick" and not (flicks and f.t < 0.09): v = f.now - f.from; return v.normalized() * clampf((v.length() - 3.0) / (REACH - 3.0), 0.0, 1.0)
 		return Vector2.ZERO
 var dir: int: ## arrow held now, or -1
 	get: return DN.find(dirs[dirs.size() - 1]) if not dirs.is_empty() else -1
@@ -82,11 +84,11 @@ func _input(e: InputEvent) -> void:
 func _down(i: int, p: Vector2) -> void:
 	var b := ""
 	if not panel: for k in spots: if spots[k].grow(5.0).has_point(p): b = k
-	fingers[i] = {"from": p, "now": p, "kind": "panel" if panel else "", "t": 0.0, "b": b, "far": false}
+	fingers[i] = {"from": p, "now": p, "kind": "panel" if panel else "", "t": 0.0, "b": b, "far": false, "hist": [[0.0, p]]}
 	if b != "": queue_redraw()
 func _slide(i: int, p: Vector2) -> void:
 	if not fingers.has(i): return
-	var f: Dictionary = fingers[i]; var was: Vector2 = f.now; f.now = p; var far: float = f.from.distance_to(p)
+	var f: Dictionary = fingers[i]; var was: Vector2 = f.now; f.now = p; var far: float = f.from.distance_to(p); f.hist.append([f.t, p]); if f.hist.size() > 12: f.hist.pop_front()
 	if far > 6.0: f.far = true
 	match f.kind:
 		"": if far > (9.0 if f.b != "" else 5.0):
@@ -99,11 +101,19 @@ func _slide(i: int, p: Vector2) -> void:
 func _up(i: int, p: Vector2) -> void:
 	if not fingers.has(i): return
 	var f: Dictionary = fingers[i]; fingers.erase(i)
+	if flicks and f.b == "" and f.kind != "panel":
+		var v := _whip(f, p)
+		if v != Vector2.ZERO: flicked.emit(v); return
 	if f.b != "":
 		queue_redraw(); if thumbs: Input.vibrate_handheld(12)
 		key.emit({"menu": "menu", "map": "map", "ride": "B", "leave": "B", "act": "A", "join": "join"}[f.b])
 	elif f.kind == "aim": let_go.emit()
 	elif f.kind == "" and f.t < 0.6 or f.kind == "panel" and not f.far: tapped.emit(p)
+func _whip(f: Dictionary, p: Vector2) -> Vector2: ## how fast was it going over its last tenth of a second?
+	var a: Array = f.hist[0]
+	for h in f.hist: if f.t - h[0] > 0.085: a = h
+	var d: Vector2 = p - a[1]; var s := d.length() / maxf(0.03, f.t - a[0])
+	return d.normalized() * clampf((s - 120.0) / 620.0, 0.05, 1.0) if d.length() > 9.0 and s > 170.0 else Vector2.ZERO
 func _notification(w: int) -> void:
 	if w == NOTIFICATION_APPLICATION_FOCUS_OUT or w == NOTIFICATION_WM_WINDOW_FOCUS_OUT: held.clear(); dirs.clear(); fingers.clear(); queue_redraw()
 # ---- the few buttons there are, small and see-through

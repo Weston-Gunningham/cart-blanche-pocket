@@ -23,14 +23,20 @@ func wait(s: float) -> void: await create_timer(s).timeout
 func _init() -> void: _run.call_deferred()
 func copies(k: int) -> void: ## k fresh players, standing in a row on open ground
 	for g in G: g.queue_free()
-	G = []; await wait(0.05); Save.load_all(); Save.d = Save.fresh(); var wires: Array = []; var ids: Array = []
+	G = []; await wait(0.05); Save.file = ""; Save.load_all(); Save.d = Save.fresh(); var wires: Array = []; var ids: Array = []
 	for i in k: ids.append("abcd"[i] + "aaaaaa")
 	for i in k:
-		var g = (load("res://main.tscn") as PackedScene).instantiate(); var w := Wire.new(); w.me = ids[i]; w.ids = ids.duplicate(); w.on = true; w.room = "TEST"; w.all = wires; wires.append(w); g.net = w; root.add_child(g); G.append(g)
+		var g = (load("res://main.tscn") as PackedScene).instantiate(); var w := Wire.new(); w.me = ids[i]; w.ids = ids.duplicate(); w.on = true; w.room = "TEST"; w.all = wires; wires.append(w); g.net = w; root.add_child(g); G.append(g); if open == Vector2i.ZERO: open = _field(g.world)
 		g.mode = "walk"; g.me.put(open + Vector2i(i * 3, 0), 2); g.cam = g.me.pos; g.region = 0
 	for g in G: for id in ids: if id != g.net.me: g._joined(id)
 	await wait(0.4)
-const open := Vector2i(170, 163)
+var open := Vector2i.ZERO ## the left end of a clear field, found on the map
+func _clear(w: World, x: int, y: int) -> bool: return w.walk[y * w.w + x] == 0 and w.stand(x, y) and w.hole_ix(x, y) < 0 and not w.info.courts.any(func(c): return Rect2(c[1], c[2], 272, 464).grow(16).has_point(Vector2(x, y) * 16.0))
+func _field(w: World) -> Vector2i:
+	for y in range(200, 390, 3): for x in range(60, 420, 3):
+		var fine := true; for j in range(-3, 6): for i in range(-2, 17): if fine and not _clear(w, x + i, y + j): fine = false
+		if fine and not w.info.npcs.any(func(q): return absf(float(q.x) - x - 7) < 14.0 and absf(float(q.y) - y) < 9.0): return Vector2i(x, y)
+	ok(false, "no open field"); return Vector2i(240, 206)
 func him(g, i: int) -> Walker: return g.me if g == G[i] else g.peers[G[i].net.me].walker ## player i, as copy g sees them
 func board(i: int, d: int) -> void: G[i].me.put(Walker.under(G[d].me.at) + Vector2i(1, 0)); G[i]._tell_step(); await wait(0.45); ok(G[i].friend_near() == G[d].net.me, "%d is close to %d's cart" % [i, d]); G[i]._key("join"); await wait(0.6)
 func seats(d: int, who: Array, s: String) -> void: ## every copy agrees who sits where
@@ -41,9 +47,20 @@ func afoot(i: int, s: String) -> void: ## out, on ground they can stand on, in t
 func drive(i: int, k: Array, s: float) -> void:
 	for x in k: G[i].ctl.held[x] = true
 	await wait(s); G[i].ctl.held = {}
+func still(i: int) -> void: ## until player i has stood for half a second. Counts only time the game really ran: a busy computer can swallow a whole second
+	var q := Vector2.INF; var t := 0.0; var t0 := Walker.now()
+	while t < 0.5 and Walker.now() - t0 < 10.0:
+		await process_frame; t = t + minf(root.get_process_delta_time(), 0.1) if G[i].me.pos == q else 0.0; q = G[i].me.pos
+	ok(t >= 0.5, "%d comes to a stop" % i)
+func uneven(way: Array, c: int, from: float, to: float) -> Array: ## speed, and how far column c ever strays from a perfectly even ride
+	var e: Array = way.filter(func(r): return r[0] >= from and r[0] <= to); var mx := 0.0; var my := 0.0; var top := 0.0; var low := 0.0; var worst := 0.0
+	for r in e: mx += r[0] / e.size(); my += r[c] / e.size()
+	for r in e: top += (r[0] - mx) * (r[c] - my); low += (r[0] - mx) * (r[0] - mx)
+	for r in e: worst = maxf(worst, absf(r[c] - my - top / low * (r[0] - mx)))
+	return [top / low, worst]
 func lane(w: World) -> Vector2i: ## the left end of a long clear strip to drive along
-	for y in range(150, 200): for x in range(130, 200):
-		var k := 0; while k < 34 and w.stand(x + k, y) and w.stand(x + k, y + 1) and w.surface(x + k, y) < 0: k += 1
+	for y in range(20, 390, 2): for x in range(20, 430, 5):
+		var k := 0; while k < 34 and _clear(w, x + k, y) and _clear(w, x + k, y + 1): k += 1
 		if k == 34: return Vector2i(x, y)
 	ok(false, "no clear lane"); return open
 func _run() -> void:
@@ -55,17 +72,18 @@ func _run() -> void:
 func _seats() -> void:
 	await copies(4); G[0].ride(); await wait(0.4); ok(G[1].friend_near() == "", "three tiles away is too far to climb in")
 	await board(1, 0); seats(0, [1], "one passenger")
-	# the ride itself: B's picture must glide although the connection is uneven
-	G[0].me.put(lane(G[0].world)); G[0]._tell_step(); await wait(0.5); var step: Array = []; G[0].ctl.held = {"right": true}; await wait(1.3); var t := Walker.now() ## at full speed by now
-	while Walker.now() - t < 0.9: await process_frame; step.append([Walker.now() - t, G[1].me.pos.x])
-	G[0].ctl.held = {}; var mx := 0.0; var my := 0.0; var top := 0.0; var low := 0.0; var worst := 0.0
-	for e in step: mx += e[0] / step.size(); my += e[1] / step.size()
-	for e in step: top += (e[0] - mx) * (e[1] - my); low += (e[0] - mx) * (e[0] - mx)
-	for e in step: worst = maxf(worst, absf(e[1] - my - top / low * (e[0] - mx)))
-	print("  passenger at ", roundi(top / low), " a second over ", step.size(), " frames, never more than ", snappedf(worst, 0.1), " from a perfectly even ride"); ok(top / low > 150.0, "the cart carries B along"); ok(worst < 6.0, "B glides")
-	await wait(1.0); for g in G: ok(him(g, 1).pos.distance_to(G[0].me.pos) < 1.5, "B stops where A stops: %s and %s" % [him(g, 1).pos, G[0].me.pos]) ## a cart rolls on for half a second
+	# the ride itself: B's picture must glide although the connection is uneven. On a busy computer A's own cart wobbles, so B is held against that
+	var a := [0.0, 0.0]; var b := [0.0, 0.0]; var slow := 1.0
+	for go in 8:
+		G[0].me.put(lane(G[0].world)); G[0]._tell_step(); await wait(0.5); G[0].ctl.held = {"right": true}; var t := Walker.now(); var last := t; var way: Array = []; slow = 0.0
+		while Walker.now() - t < 2.25: await process_frame; slow = maxf(slow, Walker.now() - last); last = Walker.now(); way.append([last - t, G[0].me.pos.x, G[1].me.pos.x])
+		G[0].ctl.held = {}; await still(0); a = uneven(way, 1, 1.05, 2.0); b = uneven(way, 2, 1.3, 2.25) ## both at full speed by then
+		if slow < 0.05: break
+		print("  the computer stalled for ", roundi(slow * 1000.0), " ms, once more")
+	print("  passenger at %d a second, strays %.1f from a perfectly even ride. The driver strays %.1f" % [b[0], b[1], a[1]]); ok(slow < 0.05, "a ride without stalls to judge by"); ok(b[0] > 150.0, "the cart carries B along"); ok(b[1] < a[1] + 3.0, "B glides")
+	for g in G: ok(him(g, 1).pos.distance_to(G[0].me.pos) < 1.5, "B stops where A stops: %s and %s" % [him(g, 1).pos, G[0].me.pos])
 	await board(2, 0); seats(0, [1, 2], "two passengers"); await board(3, 0); seats(0, [1, 2, 3], "a full cart")
-	await drive(0, ["left", "down"], 0.6); await wait(0.5); for g in G: for i in [1, 2, 3]: ok(him(g, i).pos.distance_to(G[0].me.pos) < 1.5, "all of them come along")
+	await drive(0, ["left", "down"], 0.6); await still(0); for g in G: for i in [1, 2, 3]: ok(him(g, i).pos.distance_to(G[0].me.pos) < 1.5, "all of them come along")
 	G[1]._key("B"); await wait(0.9); afoot(1, "B hops out"); seats(0, [2, 3], "the others stay and move up")
 	await board(1, 0); seats(0, [2, 3, 1], "B gets the last seat")
 	G[0]._key("B"); await wait(1.0); for i in [1, 2, 3]: afoot(i, "A gets out, so does %d" % i)

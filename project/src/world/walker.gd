@@ -44,6 +44,11 @@ var look := {}
 var name := ""
 var route: Array = [] ## places to go, in a straight line each: [corner, height of the jump there or 0]
 var hidden := false
+var frame := -1 ## during a match: the picture to show, see Look.people. -1 walks as usual
+var mirror := false
+var rise := 0.0 ## how high a jump in a match has taken them
+var gear := "" ## a racket or paddle in the hand: r.tennis, r.paddle
+var gear_ang := 0.0 ## where it points, clockwise from the right
 var free_pos = null ## set while putting: stands beside the ball
 var pose := -1
 var swing := 0.0
@@ -61,6 +66,8 @@ var think := 1.0
 var bump_t := 0.0
 var gone := 0.0 ## seconds out of sight, inside a pipe
 func _init(l := {}, n := "") -> void: look = l if not l.is_empty() else Look.make(); name = n
+var foot: bool: ## walking, so trees and hedges don't stop them
+	get: return not riding
 static func under(q: Vector2) -> Vector2i: return Vector2i(floori((q.x + MID.x) / 16.0), floori((q.y + MID.y) / 16.0))
 func set_down(q: Vector2) -> void: at = q; tile = under(q); from = q; to = q; p = 1.0; hop = 0.0; vel = Vector2.ZERO; rush = 0.0; push = 0.0; track = []
 func put(t: Vector2i, d := -1) -> void: set_down(Vector2(t) * 16.0); route = []; if d >= 0: dir = d
@@ -123,7 +130,7 @@ func _steer(world: World, dt: float) -> void:
 			rush = maxf(rush, 70.0 * m); rush = move_toward(rush, top, (170.0 if top > rush else 520.0) * dt)
 		else: rush = move_toward(rush, 0.0, 480.0 * dt)
 		want = Vector2.from_angle(head) * rush
-	elif m > 0.0: face(wish.angle()); want = wish.normalized() * WALK * lerpf(0.45, 1.0, m)
+	elif m > 0.0: face(wish.angle()); want = wish.normalized() * WALK * lerpf(0.45, 1.0, m) * (0.78 if world.woods(tile.x, tile.y) else 1.0) ## pushing through leaves is slower
 	vel = vel.move_toward(want, (190.0 if s == Hole.ICE else 1500.0) * dt)
 	var d := vel * dt
 	if s >= Hole.BELT and s < Hole.BOOST: d += Vector2(Hole.DX[s - Hole.BELT], Hole.DY[s - Hole.BELT]) * 60.0 * dt
@@ -143,27 +150,27 @@ func _steer(world: World, dt: float) -> void:
 	_moved(world)
 ## Moves a little, one way at a time so you slide along things. Returns which ways were shut.
 func _nudge(world: World, v: Vector2) -> Vector2i:
-	var hit := Vector2i.ZERO; var stuck := not world.room_for(mid, BOX) ## someone stepped onto your toes: let you out
+	var hit := Vector2i.ZERO; var stuck := not world.room_for(mid, BOX, foot) ## someone stepped onto your toes: let you out
 	for ax in 2:
 		var d := Vector2(v.x, 0) if ax == 0 else Vector2(0, v.y)
 		if d == Vector2.ZERO: continue
 		var q := mid + d
-		if world.room_for(q, BOX) or stuck and world.stand(floori(q.x / 16.0), floori(q.y / 16.0)): at += d; continue
+		if world.room_for(q, BOX, foot) or stuck and world.stand(floori(q.x / 16.0), floori(q.y / 16.0), foot): at += d; continue
 		var side := Vector2(0, 1) if ax == 0 else Vector2(1, 0); var eased := false
 		if absf(v[1 - ax]) < absf(v[ax]) * 0.8: ## nearly past a corner: slip round it
 			for j in range(1, 8):
 				for e: float in [1.0, -1.0]:
-					if not eased and world.room_for(q + side * e * j, BOX) and world.room_for(mid + side * e, BOX): eased = true; at += side * e * minf(j, absf(v[ax]))
+					if not eased and world.room_for(q + side * e * j, BOX, foot) and world.room_for(mid + side * e, BOX, foot): eased = true; at += side * e * minf(j, absf(v[ax]))
 				if eased: break
 		if not eased: hit[ax] = int(signf(v[ax]))
 	return hit
 func _hop(world: World, k: int) -> void: ## over a low wall or off a ledge
-	var r := world.step(tile.x, tile.y, k)
+	var r := world.step(tile.x, tile.y, k, foot)
 	if r[0] != World.HOP: return
 	var u := Vector2(Hole.DX[k], Hole.DY[k]); var t := Vector2(tile + Vector2i(u) * int(r[1])) * 16.0; var q := t
 	if k % 2 == 0: q.x = at.x
 	else: q.y = at.y
-	if not world.room_for(q + MID, BOX): q = t
+	if not world.room_for(q + MID, BOX, foot): q = t
 	push = 0.0; say("hop"); fly(q, 11.0, clampf(at.distance_to(q) / 135.0, 0.2, 0.42))
 # ---- going somewhere without a thumb
 func _follow(world: World, dt: float) -> void:
@@ -171,11 +178,11 @@ func _follow(world: World, dt: float) -> void:
 	while left > 0.0 and not route.is_empty():
 		var w: Array = route[0]; var v: Vector2 = w[0] - at
 		if w[1] > 0.0: route.pop_front(); face(v.angle()); say("hop"); fly(w[0], w[1], clampf(v.length() / 135.0, 0.2, 0.5)); return
-		var n := minf(left, v.length()); if v.length() > 0.5: face(v.angle())
+		var n := minf(left * (0.78 if foot and world.woods(tile.x, tile.y) else 1.0), v.length()); if v.length() > 0.5: face(v.angle())
 		var was := at; at = at.move_toward(w[0], n); left -= maxf(n, 0.01); gait += n / 16.0
 		if at.distance_to(w[0]) < 0.01: route.pop_front()
 		var t := under(at)
-		if t != tile and not world.stand(t.x, t.y): at = was; route = []; return ## somebody is in the way now
+		if t != tile and not world.stand(t.x, t.y, foot): at = was; route = []; return ## somebody is in the way now
 		_moved(world); if p < 1.0: return
 	if route.is_empty(): vel = Vector2.ZERO
 static func now() -> float: return Time.get_ticks_usec() / 1e6

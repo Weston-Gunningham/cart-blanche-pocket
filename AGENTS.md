@@ -1,3 +1,3 @@
-# Agents | Cart Blanche Pocket
+# Agents | Sports World
 
 Start with [START-HERE](START-HERE.md). The code map and rules are in [CLAUDE](CLAUDE.md) and apply to every agent.

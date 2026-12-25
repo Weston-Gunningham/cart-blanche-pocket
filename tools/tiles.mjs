@@ -1,13 +1,17 @@
 // Every 16x16 map tile. T.id('name') gives the index the map stores; frames of an animated tile sit side by side.
-import { Img, rng, mix, hex } from './px.mjs';
+import { Img, rng, mix, hex, pnoise, grain, soften, lite } from './px.mjs';
 const K = '#1a1c2c', N = 1, E = 2, S = 4, W = 8;
-export const THEMES = ['meadow', 'snack', 'cove', 'dino', 'galaxy'];
+export const THEMES = ['meadow', 'snack', 'cove', 'dino', 'galaxy'], LANDS = [...THEMES, 'club', 'beach', 'street']; // golf courses, then the sports districts
+// g: ground (main, darker, lighter, darkest). ramp: its shades from dark to light.
 export const TH = {
-  meadow: { g: ['#9ad96a', '#7fc957', '#b4e884', '#5fae45'], path: ['#ecd9a0', '#d9bf7c', '#c2a15e'], felt: ['#3aa65a', '#42b264', '#2c8a4a'], cap: ['#e07a62', '#f29b82', '#b8523f'], face: ['#a8433a', '#7a2c2c'], rough: ['#2f8a3f', '#56b54a', '#1d6331'], flag: '#e2443b' },
-  snack: { g: ['#fff0cf', '#ffe2ae', '#fff8e6', '#f2c98a'], path: ['#c98a5a', '#b57647', '#9a5f36'], felt: ['#e8638c', '#ef759b', '#c4436c'], cap: ['#fff6ea', '#ffffff', '#f0c8c8'], face: ['#e2443b', '#a3262e'], rough: ['#5cb84a', '#8ed868', '#378a3a'], flag: '#ffd23f' },
-  cove: { g: ['#f6e3a8', '#ead08a', '#fdf2c8', '#d2b068'], path: ['#c69a62', '#b08450', '#8f673a'], felt: ['#2aa198', '#34b0a6', '#1c7d78'], cap: ['#d9a05b', '#efc07e', '#a8713a'], face: ['#8a5a2b', '#5f3a1a'], rough: ['#7fae4a', '#b0d068', '#557f34'], flag: '#4aa3e0' },
-  dino: { g: ['#e0b070', '#d09c5a', '#eec48a', '#b07c40'], path: ['#f2dcae', '#dfc48c', '#c0a068'], felt: ['#7f9a3a', '#8ca846', '#637c28'], cap: ['#cfc4a8', '#e8e0c8', '#a0967c'], face: ['#80765e', '#585040'], rough: ['#4f7f35', '#7fae4c', '#365c26'], flag: '#ff8a3d' },
-  galaxy: { g: ['#2a2350', '#241d47', '#352c63', '#443a7c'], path: ['#4a4080', '#40376f', '#6a5cb0'], felt: ['#4a37b0', '#5541c0', '#36278a'], cap: ['#1b1640', '#57e6ff', '#120e2c'], face: ['#d83fc0', '#7a1f78'], rough: ['#2a7fae', '#57e6ff', '#1d4a7a'], flag: '#57ffb0' },
+  meadow: { g: ['#80b257', '#6fa14a', '#94c468', '#557f3a'], ramp: ['#64953f', '#70a24a', '#7bae53', '#87b95d', '#97c66c'], path: ['#d3bc8a', '#bda271', '#927a50'], felt: ['#3a9a58', '#42a761', '#2b7c46'], cap: ['#c9705c', '#df907c', '#a04c3c'], face: ['#93443a', '#66302c'], rough: ['#3a7f3c', '#62a84c', '#225a2e'], flag: '#e2443b' },
+  snack: { g: ['#f6e6c6', '#ead0a2', '#fbf1dc', '#cfa873'], ramp: [], path: ['#b98458', '#a26e45', '#7d5231'], felt: ['#d6597f', '#e06c90', '#ac3d61'], cap: ['#f6ead9', '#ffffff', '#dcb4b0'], face: ['#cf4338', '#8f262c'], rough: ['#589c46', '#86c162', '#36753a'], flag: '#ffd23f' },
+  cove: { g: ['#e6cf94', '#d8bd7c', '#f1dfae', '#b89a5c'], ramp: ['#cdb070', '#dac07f', '#e5cd91', '#eedaa3', '#f6e7bd'], path: ['#b98f5e', '#a17a4b', '#775634'], felt: ['#2d948b', '#38a298', '#1f716b'], cap: ['#c8935a', '#e0b27a', '#96673a'], face: ['#7d5430', '#523520'], rough: ['#7c9c4c', '#a7bf68', '#567838'], flag: '#4aa3e0' },
+  dino: { g: ['#cb9a5f', '#b8864c', '#dbae76', '#96683a'], ramp: ['#ad7c45', '#bb8a50', '#c8985e', '#d4a66d', '#e2b983'], path: ['#e2caa0', '#ceb283', '#a68a5e'], felt: ['#75903a', '#839d46', '#5b742a'], cap: ['#bdb297', '#d8ceb2', '#90866c'], face: ['#756b55', '#4e4738'], rough: ['#547a3a', '#80a450', '#39592b'], flag: '#ff8a3d' },
+  galaxy: { g: ['#262048', '#1f1a3e', '#30285a', '#403672'], ramp: ['#1b1638', '#221c42', '#29224d', '#322a5c', '#3f3570'], path: ['#4b4280', '#40386f', '#6a5ea8'], felt: ['#4636a4', '#5141b4', '#33267e'], cap: ['#1d1840', '#57e6ff', '#120e2c'], face: ['#b83aa8', '#6a2068'], rough: ['#2c749c', '#57c6e6', '#1d4568'], flag: '#57ffb0' },
+  club: { g: ['#74ad52', '#639c46', '#86bd62', '#4b7a36'], ramp: ['#5c9440', '#68a049', '#74ac52', '#80b75c', '#8fc46b'], path: ['#dcd2bc', '#c6baa0', '#988c74'], rough: ['#457f3a', '#6fa64c', '#2c5c2c'] },
+  beach: { g: ['#eed8a6', '#e1c78d', '#f7e7c2', '#c2a269'], ramp: ['#d8bc80', '#e3ca92', '#ecd6a3', '#f4e2b6', '#fbeed0'], path: ['#c09a6c', '#a88054', '#76553a'], rough: ['#8fa858', '#b8cc78', '#647f40'] },
+  street: { g: ['#a4a4a8', '#939398', '#b6b6b9', '#77787f'], ramp: ['#8f9096', '#999a9f', '#a3a4a8', '#adaeb1', '#bababc'], path: ['#565a66', '#4b4e5a', '#8d909a'], rough: ['#5c8a46', '#88b05e', '#3f6636'] },
 };
 export class Tiles {
   constructor() { this.list = [new Img(16, 16)]; this.names = { none: 0 }; }
@@ -15,44 +19,63 @@ export class Tiles {
   id(n) { const v = this.names[n]; if (v === undefined) throw new Error('no tile ' + n); return v; }
   sheet(cols = 32) { const o = new Img(cols * 16, Math.ceil(this.list.length / cols) * 16); this.list.forEach((t, i) => o.blit(t, (i % cols) * 16, ((i / cols) | 0) * 16)); return o; }
 }
-const inside = (x, y, m, r, ins) => {
-  const l = m & W ? -9 : ins, R = m & E ? 25 : 15 - ins, t = m & N ? -9 : ins, b = m & S ? 25 : 15 - ins; if (x < l || x > R || y < t || y > b) return false;
+const WOB = [0, 0, 1, 1, 0, 0, 1, 2, 1, 0, 0, 0, 1, 1, 1, 0], NOW = Array(16).fill(0);
+const inside = (x, y, m, r, ins, w = NOW) => {
+  const l = m & W ? -9 : ins + w[y & 15], R = m & E ? 25 : 15 - ins - w[(y + 5) & 15], t = m & N ? -9 : ins + w[(x + 3) & 15], b = m & S ? 25 : 15 - ins - w[(x + 9) & 15]; if (x < l || x > R || y < t || y > b) return false;
   const cx = x < 8 ? l + r : R - r, cy = y < 8 ? t + r : b - r, ox = x < 8 ? !(m & W) && x < cx : !(m & E) && x > cx, oy = y < 8 ? !(m & N) && y < cy : !(m & S) && y > cy;
   return !(ox && oy && Math.hypot(x - cx, y - cy) > r + 0.3);
 };
-export function patch(m, col, { edge, edge2, r = 5, ins = 1 } = {}) {
-  const o = new Img(16, 16); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (inside(x, y, m, r, ins)) { const near = (d) => !inside(x - d, y, m, r, ins) || !inside(x + d, y, m, r, ins) || !inside(x, y - d, m, r, ins) || !inside(x, y + d, m, r, ins); o.set(x, y, edge && near(1) ? edge : edge2 && near(2) ? edge2 : col(x, y)); } return o;
+export function patch(m, col, { edge, edge2, r = 5, ins = 1, wob = NOW } = {}) {
+  const o = new Img(16, 16), q = (x, y) => inside(x, y, m, r, ins, wob); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (q(x, y)) { const near = (d) => !q(x - d, y) || !q(x + d, y) || !q(x, y - d) || !q(x, y + d); o.set(x, y, edge && near(1) ? edge : edge2 && near(2) ? edge2 : col(x, y)); } return o;
 }
 const FR = [0, 1, 2, 3], M16 = [...Array(16).keys()];
+// A 64x64 patch of ground that joins itself on every side, cut into sixteen tiles.
+function ground(t) {
+  const c = TH[t], o = new Img(64, 64), n = pnoise(t.length * 131 + t.charCodeAt(1) * 7), R = rng(77 + t.charCodeAt(0)), pt = (x, y, k) => o.set(x & 63, y & 63, k), L = c.ramp, pick = (v) => L[Math.max(0, Math.min(L.length - 1, Math.floor(v * L.length)))];
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+    let v = (n(x, y, 16) * 0.45 + n(x, y, 8) * 0.33 + n(x, y, 4) * 0.22 - 0.5) * 2 + 0.5;
+    if (t === 'snack') { const a = x % 32 < 16, b = y % 32 < 16, base = a && b ? c.g[1] : a || b ? mix(c.g[0], c.g[1], 0.5) : c.g[0]; o.set(x, y, lite(base, ((x + y) % 2 ? 0.05 : -0.025) + ((a && x % 4 === 0) || (b && y % 4 === 0) ? -0.035 : 0) + (v - 0.5) * 0.05)); continue; }
+    if (t === 'club') v = v * 0.42 + (x < 32 ? 0.42 : 0.14); // mown both ways
+    if (t === 'cove' || t === 'beach') v = v * 0.62 + 0.19 + 0.17 * Math.sin(((y + 3 * Math.sin((x / 64) * 4 * Math.PI)) / 64) * Math.PI * 16);
+    if (t === 'street') v = v * 0.5 + 0.25 + (R() < 0.12 ? -0.16 : R() > 0.9 ? 0.15 : 0);
+    o.set(x, y, pick(v));
+  }
+  if (t === 'meadow' || t === 'club') for (let i = 0; i < (t === 'club' ? 190 : 260); i++) { const x = Math.floor(R() * 64), y = Math.floor(R() * 64), h = 1 + Math.floor(R() * 2), up = R() < 0.55; for (let j = 0; j <= h; j++) { const q = o.get(x & 63, (y - j) & 63); pt(x, y - j, lite(q, up ? 0.05 + j * 0.045 : -0.05 - (h - j) * 0.03)); } }
+  if (t === 'dino') { for (let i = 0; i < 9; i++) { let x = R() * 64, y = R() * 64, a = R() * 6.28; for (let j = 0; j < 9 + R() * 12; j++) { pt(Math.round(x), Math.round(y), c.g[3]); pt(Math.round(x), Math.round(y) + 1, c.g[2]); a += (R() - 0.5) * 1.3; x += Math.cos(a); y += Math.sin(a); } } for (let i = 0; i < 90; i++) { const x = Math.floor(R() * 64), y = Math.floor(R() * 64); pt(x, y, L[4]); pt(x, y + 1, L[0]); } }
+  if (t === 'galaxy') for (let i = 0; i < 26; i++) { const x = Math.floor(R() * 64), y = Math.floor(R() * 64), k = ['#8f86d8', '#6fb8d8', '#c88ac8', '#d8d0a0'][i % 4]; pt(x, y, i % 5 ? mix(k, c.g[0], 0.35) : '#f0ecff'); if (i % 5 === 0) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) pt(x + a, y + b, mix(k, c.g[0], 0.45)); }
+  if (t === 'cove' || t === 'beach') for (let i = 0; i < 120; i++) { const x = Math.floor(R() * 64), y = Math.floor(R() * 64); pt(x, y, R() < 0.5 ? L[0] : '#fff6de'); }
+  if (t === 'street') { for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const q = o.get(x, y); if (x % 32 === 0 || y % 32 === 0) o.set(x, y, c.g[3]); else if (x % 32 === 1 || y % 32 === 1) o.set(x, y, lite(q, 0.16)); else if (x % 32 === 31 || y % 32 === 31) o.set(x, y, lite(q, -0.07)); } for (let i = 0; i < 2; i++) { let x = 10 + i * 34, y = 6 + i * 30; for (let j = 0; j < 15; j++) { pt(Math.round(x), Math.round(y), c.g[3]); x += R() * 1.6 - 0.4; y += 0.9; } } }
+  return M16.map((i) => new Img(16, 16).blit(o, 0, 0, { sx: (i % 4) * 16, sy: (i >> 2) * 16, w: 16, h: 16 }));
+}
+// Little things lying about: flowers, shells, leaves.
+function bits(t) {
+  const c = TH[t], A = [], f = (g) => { const o = new Img(16, 16); g(o); A.push(o); }, sh = [20, 20, 40, 60], bloom = (o, x, y, a, b) => o.set(x, y + 1, sh).set(x + 1, y + 1, sh).set(x, y - 1, a).set(x - 1, y, a).set(x + 1, y, lite(a, -0.12)).set(x, y + 1, lite(a, -0.18)).set(x, y, b), tuft = (o, x, y) => { for (const [d, h] of [[-3, 3], [-2, 5], [0, 6], [2, 5], [3, 3]]) for (let j = 0; j < h; j++) o.set(x + d + Math.round((d * j) / 9), y - j, lite(c.g[3], j / h * 0.45)); }, peb = (o, x, y, r, k) => o.oval(x, y + 1, r + 0.5, r * 0.6, sh).oval(x, y, r, r * 0.75, k).set(x - 1, y - 1, lite(k, 0.35)), shell = (o, x, y, k) => { o.oval(x, y + 1.4, 3.4, 1.4, sh).oval(x, y, 2.8, 2.2, k).vl(x, y - 2, y + 1, lite(k, -0.25)).set(x - 2, y, lite(k, -0.2)).set(x + 2, y, lite(k, -0.2)).set(x - 1, y - 1, lite(k, 0.5)); }, star = (o, x, y, k) => { for (let a = 0; a < 5; a++) for (let r = 0; r < 4; r++) o.set(Math.round(x + Math.sin(a * 1.2566) * r), Math.round(y - Math.cos(a * 1.2566) * r), lite(k, r < 2 ? 0.15 : -0.05)); };
+  if (t === 'meadow') { f((o) => { bloom(o, 4, 5, '#ffffff', '#f2c040'); bloom(o, 10, 10, '#ffffff', '#f2c040'); bloom(o, 12, 4, '#f4f0ff', '#f2c040'); }); f((o) => { bloom(o, 6, 9, '#f6cf46', '#d98a2a'); bloom(o, 11, 6, '#f6cf46', '#d98a2a'); }); f((o) => tuft(o, 8, 11)); f((o) => { bloom(o, 5, 6, '#c896e0', '#fff2b0'); bloom(o, 10, 11, '#b884d8', '#fff2b0'); tuft(o, 11, 6); }); f((o) => { peb(o, 6, 9, 2.4, '#a8a89c'); peb(o, 10, 11, 1.6, '#b8b4a4'); }); }
+  if (t === 'snack') { f((o) => { [[3, 4, '#e2443b'], [9, 3, '#4aa3e0'], [12, 9, '#5cc45a'], [5, 11, '#f2c040']].forEach(([x, y, k], i) => o.line(x, y, x + 2, y + (i % 2 ? 1 : -1), k).set(x + 1, y + 2, sh)); }); f((o) => { peb(o, 6, 7, 2, '#c98a52'); peb(o, 11, 11, 1.5, '#b87642'); o.set(4, 12, '#c98a52'); }); f((o) => o.rect(5, 6, 6, 6, sh).rect(4, 5, 6, 6, '#ffffff').rect(4, 9, 6, 2, '#dfe2ea').vl(9, 5, 10, '#e8eaf0')); f((o) => { peb(o, 5, 6, 1.6, '#5b3a29'); peb(o, 11, 10, 1.6, '#4a2c20'); }); }
+  if (t === 'cove' || t === 'beach') { f((o) => shell(o, 7, 8, '#f2b8a0')); f((o) => star(o, 8, 8, '#e08850')); f((o) => { shell(o, 5, 6, '#f6e8e0'); peb(o, 11, 11, 1.6, '#c8b490'); }); f((o) => { for (const [x, y] of [[4, 3], [9, 7], [5, 12]]) o.oval(x, y, 1.4, 2, [120, 84, 40, 70]).oval(x + 0.5, y - 3, 0.8, 0.7, [120, 84, 40, 60]); }); f((o) => { for (let i = 0; i < 9; i++) o.set(3 + i, 8 + Math.round(Math.sin(i) * 1.6), '#5c7f48').set(4 + i, 9 + Math.round(Math.sin(i) * 1.6), '#7c9c5c'); }); }
+  if (t === 'dino') { f((o) => { peb(o, 6, 7, 2.6, '#a88a68'); peb(o, 11, 11, 1.8, '#98785a'); }); f((o) => { for (const d of [-1, 1]) for (let i = 0; i < 5; i++) { o.set(8 + d * i, 9 - i + ((i * i) >> 2), '#6f9445').set(8 + d * i, 10 - i + ((i * i) >> 2), '#4f7432'); } o.vl(8, 6, 11, '#5f8439'); }); f((o) => { o.oval(8, 9, 2, 2.6, [100, 66, 30, 110]); for (const d of [-3, 0, 3]) o.oval(8 + d, 5 + Math.abs(d) * 0.4, 0.9, 1.7, [100, 66, 30, 110]); }); f((o) => o.line(5, 10, 11, 7, '#eee2c8', 2).set(4, 9, '#eee2c8').set(12, 8, '#eee2c8').hl(6, 11, 11, sh)); }
+  if (t === 'galaxy') { f((o) => { o.vl(8, 4, 11, '#6fd8f0').line(8, 7, 5, 5, '#6fd8f0').line(8, 9, 11, 6, '#6fd8f0').set(5, 5, '#e8fcff').set(11, 6, '#e8fcff').set(8, 4, '#e8fcff'); }); f((o) => { peb(o, 6, 8, 2.4, '#6a5cb0'); peb(o, 11, 6, 1.6, '#8074c8'); }); f((o) => o.poly([[8, 4], [10, 8], [9, 12], [7, 12], [6, 8]], '#b88ae8').vl(7, 6, 11, '#e0c4ff')); f((o) => { for (const [x, y] of [[4, 5], [10, 4], [12, 10], [6, 11]]) o.set(x, y, '#ffe9a8'); }); }
+  if (t === 'club') { f((o) => { for (const [x, y] of [[3, 4], [9, 3], [12, 9], [6, 11], [8, 7]]) o.set(x, y, '#f6b8cc').set(x + 1, y, '#fbd6e2'); }); f((o) => { bloom(o, 5, 9, '#ffffff', '#f2c040'); bloom(o, 11, 5, '#ffffff', '#f2c040'); }); f((o) => o.oval(8, 10.4, 2.6, 1.2, sh).oval(7.5, 8.5, 2.2, 2.2, '#cfe04a').set(6, 8, '#f4f8d8').set(7, 9, '#f4f8d8').set(9, 7, '#eef6a0')); f((o) => { for (const [x, y] of [[4, 10], [10, 11], [12, 4]]) o.set(x, y, '#f29ab8').set(x, y + 1, '#fbd6e2'); }); }
+  if (t === 'street') { f((o) => { for (const [x, y, k] of [[4, 5, '#c8803a'], [10, 4, '#b8602e'], [11, 11, '#d0a040']]) o.set(x, y, k).set(x + 1, y, lite(k, 0.2)).set(x, y + 1, lite(k, -0.2)).set(x + 1, y + 1, sh); }); f((o) => o.oval(8, 8, 6, 5, '#5f626c').oval(8, 8, 5, 4, '#7c808a').dither(4, 5, 9, 7, '#656873')); f((o) => { tuft(o, 7, 10); }); f((o) => { o.line(4, 11, 7, 5, '#f0d8e0').line(7, 5, 11, 11, '#f0d8e0').line(4, 7, 11, 7, '#d0e4f4').line(4, 7, 9, 11, '#f4ecc0'); }); }
+  return A;
+}
 export function buildTiles() {
-  const T = new Tiles();
-  for (const t of THEMES) {
+  const T = new Tiles(), skip = new Set([0]);
+  for (const t of LANDS) {
     const c = TH[t], R = rng(t.length * 97 + t.charCodeAt(0));
-    // ---- ground
-    const base = (v) => {
-      const o = new Img(16, 16, c.g[0]);
-      if (t === 'snack') { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const a = x < 8, b = y < 8; o.set(x, y, a && b ? c.g[1] : a || b ? mix(c.g[0], c.g[1], 0.5) : c.g[0]); } }
-      if (t === 'galaxy') { const st = [[2, 3], [11, 6], [6, 12], [13, 13]]; if (v > 0) st.slice(0, v).forEach(([x, y], i) => o.set(x, y, ['#57e6ff', '#ff7ae0', '#ffe14d', '#57ffb0'][(i + v) % 4])); if (v === 3) { o.line(3, 9, 5, 7, '#d83fc0').line(5, 7, 7, 9, '#d83fc0').line(7, 9, 9, 7, '#d83fc0'); } if (v === 2) o.oval(10, 10, 2.4, 2.4, '#57e6ff').oval(10, 10, 1.3, 1.3, c.g[0]); return o; }
-      const tuft = (x, y) => (t === 'cove' ? o.hl(x, x + 2, y, c.g[1]).hl(x + 3, x + 4, y + 1, c.g[1]) : t === 'dino' ? o.set(x, y, c.g[1]).hl(x + 1, x + 2, y + 1, c.g[1]).set(x + 3, y, c.g[1]) : o.set(x, y, c.g[1]).set(x + 1, y + 1, c.g[1]).set(x + 2, y, c.g[1]));
-      if (t !== 'snack') { [[[2, 3], [10, 11]], [[5, 6], [11, 2], [1, 12]], [[3, 10], [9, 4]], [[1, 2], [12, 13]]][v].forEach(([x, y]) => tuft(x, y)); }
-      if (t === 'meadow' && v === 2) o.map(['.k.k.', 'k.k.k', '.kjk.', '..k..'], { k: c.g[3], j: c.g[3] }, 8, 9);
-      if (v === 3) {
-        if (t === 'meadow') { for (const [x, y, k] of [[3, 4, '#ffffff'], [10, 9, '#ffe14d']]) o.set(x, y - 1, k).set(x - 1, y, k).set(x + 1, y, k).set(x, y + 1, k).set(x, y, k === '#ffffff' ? '#ffd23f' : '#ff8a3d').set(x, y + 2, c.g[3]); }
-        if (t === 'snack') { o.rect(4, 5, 3, 2, '#d99a5a').hl(4, 6, 7, '#b5733a').rect(10, 11, 2, 2, '#d99a5a').set(12, 4, '#c98a5a'); }
-        if (t === 'cove') o.map(['.kk.', 'kwpk', 'kpwk', '.kk.'], { k: '#d98a7a', w: '#fff0e6', p: '#ffc2b0' }, 6, 7);
-        if (t === 'dino') o.line(3, 4, 7, 7, c.g[3]).line(7, 7, 6, 11, c.g[3]).line(7, 7, 12, 6, c.g[3]).line(12, 6, 13, 9, c.g[3]);
-      }
-      return o;
-    };
-    T.add(`${t}.g`, base(0), base(1), base(2), base(3));
-    // ---- tall rough: blades, solid look
-    { const o = new Img(16, 16, c.rough[2]); for (const [bx, by] of [[0, 0], [8, 0], [4, 8], [12, 8], [-4, 8]]) { o.poly([[bx + 1, by + 9], [bx, by + 2], [bx + 3, by + 6], [bx + 4, by], [bx + 5, by + 6], [bx + 8, by + 2], [bx + 7, by + 9]], c.rough[0]); o.vl(bx + 4, by + 1, by + 5, c.rough[1]).set(bx + 1, by + 4, c.rough[1]).set(bx + 6, by + 5, c.rough[1]); }
-      if (t === 'galaxy') o.set(4, 1, '#ffffff').set(12, 1, '#ffffff').set(8, 9, '#ffffff'); if (t === 'snack') o.set(3, 3, '#c8f088').set(11, 11, '#c8f088').set(12, 3, '#c8f088'); T.add(`${t}.rough`, o);
-      const f = new Img(16, 16); f.blit(o, 0, 9, { sy: 9, h: 7 }); for (let x = 0; x < 16; x++) if ((x * 5) % 7 > 2) f.set(x, 8, c.rough[1]); T.add(`${t}.roughtop`, f); }
+    { const a = T.add(`${t}.g`, ...ground(t)); for (let i = 0; i < 16; i++) skip.add(a + i); T.add(`${t}.bit`, ...bits(t)); T.names[`${t}.bits`] = T.list.length - T.names[`${t}.bit`]; }
+    // ---- tall rough: blades in three depths
+    { const o = new Img(16, 16, lite(c.rough[2], -0.12)), q = rng(5 + t.charCodeAt(2)); for (let row = 0; row < 4; row++) for (let i = 0; i < 9; i++) { const bx = Math.floor(q() * 16), by = row * 4 + 7, h = 5 + Math.floor(q() * 4), lean = q() < 0.5 ? -1 : 1, k = [c.rough[2], c.rough[0], c.rough[0], c.rough[1]][Math.min(3, row)]; for (let j = 0; j < h; j++) { const X = (bx + (j > h - 3 ? lean : 0) + 16) % 16, Y = (by - j + 16) % 16; o.set(X, Y, lite(mix(k, c.rough[1], j / h * 0.7), j === h - 1 ? 0.12 : 0)); } }
+      if (t === 'galaxy') o.set(4, 1, '#e8fcff').set(12, 3, '#e8fcff').set(8, 9, '#e8fcff'); T.add(`${t}.rough`, o);
+      const f = new Img(16, 16); f.blit(o, 0, 9, { sy: 9, h: 7 }); for (let x = 0; x < 16; x++) for (let j = 0; j < (x * 5) % 4; j++) f.set(x, 8 - j, lite(c.rough[1], j * 0.06)); T.add(`${t}.roughtop`, f); }
     // ---- path, 16 joins
-    T.add(`${t}.path`, ...M16.map((m) => patch(m, (x, y) => { const h = (x * 7 + y * 13 + m * 5) % 23; return h === 0 ? c.path[1] : c.path[0]; }, { edge: c.path[2], edge2: c.path[1], r: 5, ins: 0 })));
+    { const q = pnoise(9 + t.length, 16), tex = { beach: (x, y) => (y % 5 === 4 ? c.path[2] : y % 5 === 0 ? lite(c.path[0], 0.13) : (x + (((y / 5) | 0) % 2) * 8) % 16 === 3 ? c.path[2] : q(x, y, 4) > 0.62 ? c.path[1] : c.path[0]), street: (x, y) => { const v = q(x, y, 2); return v > 0.78 ? lite(c.path[0], 0.12) : v < 0.25 ? c.path[1] : c.path[0]; }, galaxy: (x, y) => (q(x, y, 4) > 0.6 ? lite(c.path[0], 0.08) : c.path[0]) }[t] || ((x, y) => { const v = q(x, y, 4) * 0.5 + q(x, y, 2) * 0.5; return v > 0.66 ? lite(c.path[0], 0.16) : v < 0.33 ? c.path[1] : v < 0.4 ? mix(c.path[0], c.path[1], 0.5) : c.path[0]; });
+      T.add(`${t}.path`, ...M16.map((m) => patch(m, tex, { edge: t === 'street' ? '#c4c5c8' : c.path[2], edge2: c.path[1], r: t === 'beach' || t === 'street' ? 3 : 5, ins: 0, wob: t === 'beach' || t === 'street' || t === 'galaxy' ? NOW : WOB }))); }
+    // ---- hedge: leaf clumps, lit from the top left
+    { const o = new Img(16, 16, lite(c.rough[2], -0.25)), q = rng(31 + t.charCodeAt(0)), L = []; for (let i = 0; i < 46; i++) L.push([q() * 16, q() * 16, q()]); L.sort((a, b) => a[1] - b[1]); for (const [x, y, z] of L) for (const [ox, oy] of [[0, 0], [16, 0], [-16, 0], [0, 16], [0, -16]]) { const k = z < 0.35 ? c.rough[2] : z < 0.8 ? c.rough[0] : c.rough[1]; o.oval(x + ox, y + oy, 2, 1.6, k).set(x + ox - 1, y + oy - 1, lite(k, 0.16)); } T.add(`${t}.hedge`, o); const g = new Img(16, 16); g.blit(o, 0, 8, { sy: 8, h: 8 }); for (let x = 0; x < 16; x++) for (let j = 0; j < (x * 7) % 4; j++) g.set(x, 7 - j, lite(j === (x * 7) % 4 - 1 ? c.rough[1] : c.rough[0], 0.04)); T.add(`${t}.hedgetop`, g); }
+    if (!c.felt) continue;
     // ---- felt
-    const felt = (k, sh) => { const o = new Img(16, 16, c.felt[k]); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if ((x * 3 + y * 5 + k) % 16 === 0) o.set(x, y, c.felt[1 - k]); if (sh) o.rect(0, 0, 16, 3, c.felt[2]).dither(0, 3, 16, 1, c.felt[2]); return o; };
+    const felt = (k, sh) => { const o = new Img(16, 16, c.felt[k]); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if ((x * 3 + y * 5 + k) % 16 === 0) o.set(x, y, c.felt[1 - k]); if (sh) { o.rect(0, 0, 16, 3, lite(c.felt[2], -0.1)); o.hl(0, 15, 3, c.felt[2]).dither(0, 4, 16, 1, c.felt[2]); } return o; };
     T.add(`${t}.felt`, felt(0, 0), felt(1, 0), felt(0, 1), felt(1, 1));
     // ---- walls: a cap with a face on the south side
     const wall = (m) => {
@@ -77,15 +100,13 @@ export function buildTiles() {
     { const o = new Img(16, 16); o.rect(0, 0, 16, 16, K).rect(1, 1, 14, 9, c.cap[0]).hl(1, 14, 1, c.cap[1]).rect(1, 11, 14, 4, c.face[0]).hl(1, 14, 10, c.face[1]); if (t === 'cove') o.line(2, 2, 13, 9, c.cap[2]).line(13, 2, 2, 9, c.cap[2]); else if (t === 'galaxy') o.box(2, 2, 12, 7, c.cap[1]).rect(6, 4, 4, 3, '#d83fc0'); else if (t === 'snack') o.dither(2, 2, 12, 7, '#ff8aa0').rect(6, 3, 4, 4, '#e2443b'); else if (t === 'meadow') { o.rect(1, 1, 14, 9, '#5cb84a').dither(1, 1, 14, 9, '#8ed868').rect(4, 3, 2, 2, '#ff9ec2').rect(10, 5, 2, 2, '#ffe14d').rect(1, 11, 14, 4, '#b5733a'); } else o.hl(3, 8, 5, c.cap[2]).vl(8, 3, 7, c.cap[2]); T.add(`${t}.block`, o); }
     { const o = new Img(16, 16); o.rect(1, 1, 14, 14, K).rect(2, 2, 12, 12, '#3b4058').dither(2, 2, 12, 12, '#4a5170').box(3, 3, 10, 10, '#7d859c'); T.add(`${t}.tee`, o); }
     { const o = new Img(16, 16); o.oval(7.5, 8, 7, 6, c.felt[2]).oval(7.5, 8, 6, 5, '#f8f8f0').oval(7.5, 8.4, 5.2, 4.2, K).oval(7.5, 9.6, 4, 2.4, '#0c0d16'); T.add(`${t}.cup`, o); }
-    // ---- region edging: hedge-like solid filler
-    { const o = new Img(16, 16, c.rough[2]); const D = t === 'galaxy' ? '#0c0a1e' : c.rough[2]; o.rect(0, 0, 16, 16, D); for (const [x, y] of [[3, 3], [11, 3], [7, 8], [15, 8], [-1, 8], [3, 13], [11, 13]]) o.oval(x, y, 4.6, 4.2, c.rough[0]).oval(x - 1, y - 1, 2.4, 1.8, c.rough[1]); T.add(`${t}.hedge`, o); }
   }
   // ---- shared hazards, drawn over felt. 16 joins each
-  const wat = (a, b, d) => (f) => (x, y) => { const q = (x + (y >> 2) * 5 + f * 4) % 16; return y % 4 === 1 && q < 4 ? b : y % 4 === 3 && (q + 8) % 16 < 3 ? d : a; };
-  const w1 = wat('#3f8fe0', '#8fd0ff', '#2f74c4'), lv = (f) => (x, y) => { const v = Math.sin((x + f * 4) * 0.8) + Math.sin((y - f * 4) * 0.9 + x * 0.3); return v > 1.1 ? '#fff0a0' : v > 0.3 ? '#ffb02e' : v > -0.9 ? '#ff6a1f' : '#d8371f'; };
-  M16.forEach((m) => T.add(`water${m}`, ...FR.map((f) => patch(m, w1(f), { edge: '#f0f8ff', edge2: '#2f74c4' }))));
+  const Q16 = pnoise(41, 16), wat = (a, b, d) => (f) => (x, y) => { const v = Q16(x + f * 4, y, 8) * 0.55 + Q16(x + 16 - f * 4, y + 5, 4) * 0.45; return v > 0.72 ? b : v > 0.6 ? mix(a, b, 0.4) : v < 0.36 ? d : a; };
+  const w1 = wat('#3b86b8', '#9fd2ea', '#2f6f9f'), lv = (f) => (x, y) => { const v = Math.sin((x + f * 4) * 0.785) + Math.sin((y - f * 4) * 0.785 + x * 0.393); return v > 1.2 ? '#ffe08a' : v > 0.5 ? '#f79a34' : v > -0.8 ? '#e4581f' : '#b8321c'; };
+  M16.forEach((m) => T.add(`water${m}`, ...FR.map((f) => patch(m, w1(f), { edge: '#e4f2f8', edge2: '#6fb0d0' }))));
   M16.forEach((m) => T.add(`lava${m}`, ...FR.map((f) => patch(m, lv(f), { edge: '#5a1a1a', edge2: '#8f2a1c' }))));
-  T.add('sand', ...M16.map((m) => patch(m, (x, y) => ((x * 5 + y * 7) % 11 === 0 ? '#d2ae64' : (x + y * 3) % 13 === 0 ? '#fdf2c8' : '#f0d998'), { edge: '#b8934c', edge2: '#fdf2c8' })));
+  { const q = pnoise(17, 16); T.add('sand', ...M16.map((m) => patch(m, (x, y) => { const v = q(x, y, 4) * 0.6 + q(x, y, 2) * 0.4; return v > 0.64 ? '#f4e6be' : v < 0.36 ? '#d0b478' : '#e6d09a'; }, { edge: '#a98d56', edge2: '#c8ab6c' }))); }
   T.add('ice', ...M16.map((m) => patch(m, (x, y) => ((x + y) % 11 < 2 && (x * 3 + y) % 7 < 4 ? '#ffffff' : '#bfeaf8'), { edge: '#7fc4e0', edge2: '#e8fbff' })));
   T.add('tar', ...M16.map((m) => patch(m, (x, y) => ((x === 5 && y === 5) || (x === 6 && y === 4) || (x === 11 && y === 10) ? '#8a8fb0' : '#2a2438'), { edge: '#120f1c', edge2: '#3c3450' })));
   T.add('ketchup', ...M16.map((m) => patch(m, (x, y) => ((x === 5 && y === 5) || (x === 6 && y === 4) || (x === 11 && y === 10) ? '#ffb0a0' : '#d8302a'), { edge: '#8f1a1c', edge2: '#ee5a48' })));
@@ -102,11 +123,13 @@ export function buildTiles() {
   { const o = new Img(16, 16, '#c98a4a'); for (const y of [0, 5, 10, 15]) o.hl(0, 15, y, '#8a5a2b').hl(0, 15, y + 1, '#e0ab6a'); o.vl(5, 1, 4, '#8a5a2b').vl(11, 6, 9, '#8a5a2b').vl(3, 11, 14, '#8a5a2b').set(6, 3, '#5f3a1a').set(12, 8, '#5f3a1a'); T.add('plankH', o); const q = new Img(16, 16); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) q.set(x, y, o.get(y, x)); T.add('plankV', q); }
   T.add('jelly', ...FR.map((f) => { const o = new Img(16, 16), s = [0, 1, 0, -1][f]; o.oval(7.5, 9, 7.3, 6 + s * 0.4, '#8f1a5a').oval(7.5, 8 - s * 0.5, 6.4, 5, '#e84aa0').oval(7.5, 7 - s * 0.5, 5, 3.4, '#ff8ac8').hl(4, 7, 5 - (s > 0 ? 1 : 0), '#ffffff'); return o; }));
   // ---- world water, shore drawn on the water side (mask = neighbour is water)
-  const shore = { meadow: ['#3f8fe0', '#8fd0ff', '#2f74c4', '#dff4ff', '#5fae45'], snack: ['#8a5230', '#b87a4c', '#6b3c20', '#fff0dc', '#f2c98a'], dino: ['#ff6a1f', '#ffd23f', '#d8371f', '#8f2a1c', '#b07c40'], cove: ['#35b0d8', '#a8ecf8', '#2590bc', '#ffffff', '#d2b068'], galaxy: ['#7a2fd0', '#ff7ae0', '#5a1fa8', '#ffc0f0', '#2a1a5c'] };
-  for (const [k, s] of Object.entries(shore)) M16.forEach((m) => T.add(`${k}.sea${m}`, ...FR.map((f) => { const g = wat(s[0], s[1], s[2])(f), o = new Img(16, 16); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.min(m & N ? 9 : y, m & S ? 9 : 15 - y, m & W ? 9 : x, m & E ? 9 : 15 - x), wob = ((x * 3 + y * 3 + f) % 5) < 2 ? 1 : 0; o.set(x, y, d < 1 ? s[4] : d < 2 + (f % 2 ? wob : 0) ? s[3] : g(x, y)); } return o; })));
+  const shore = { meadow: ['#2f6f9f', '#3a80b0', '#4d94c2', '#8cc4e0', '#e6f4fa', '#6b7c42'], snack: ['#54301f', '#653a26', '#784930', '#9c6a4a', '#d8b48c', '#8a5a38'], dino: ['#a82e1a', '#cc441c', '#ea7022', '#ffc050', '#5c2c1e', '#3c2018'], cove: ['#1f85a6', '#2a98ba', '#43aeca', '#8cd6e4', '#f6fcff', '#c2a468'], galaxy: ['#471e86', '#5a28a2', '#7238bc', '#b868e0', '#efc4ff', '#1a1438'] };
+  { const q = pnoise(23, 32), w = (s, x, y, f) => { const v = q(x + f * 8, y, 8) * 0.6 + q(x + 32 - f * 8, y + 9, 4) * 0.4; return v > 0.74 ? s[3] : v > 0.58 ? s[2] : v < 0.34 ? s[0] : s[1]; };
+    // Open water is a 2x2 patch, so waves run on across tiles. The shore side of every other tile gets foam and shallows.
+    for (const [k, s] of Object.entries(shore)) M16.forEach((m) => T.add(`${k}.sea${m}`, ...(m === 15 ? [0, 1, 2, 3] : [0]).flatMap((p) => FR.map((f) => { const o = new Img(16, 16); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.min(m & N ? 9 : y, m & S ? 9 : 15 - y, m & W ? 9 : x, m & E ? 9 : 15 - x) - WOB[(x + y + 3) & 15] * 0.6, g = w(s, x + (p & 1) * 16, y + (p >> 1) * 16, f); o.set(x, y, d < 0.6 ? s[5] : d < 1.8 + (f % 2 ? 0.6 : 0) ? s[4] : d < 4 ? mix(g, s[3], 0.45) : d < 6 ? mix(g, s[2], 0.35) : g); } return o; })))); }
   // ---- town and world bits
-  { const o = new Img(16, 16, '#e8d8c0'); for (const y of [0, 8]) { o.hl(0, 15, y, '#c8b090'); for (const x of y ? [4, 12] : [0, 8]) o.vl(x, y, y + 7, '#c8b090'); } o.rect(1, 1, 2, 1, '#fff4e0').rect(9, 1, 2, 1, '#fff4e0').rect(5, 9, 2, 1, '#fff4e0').rect(13, 9, 2, 1, '#fff4e0'); T.add('brick', o); }
-  T.add('town.path', ...M16.map((m) => patch(m, (x, y) => T.list[T.id('brick')].get(x, y), { edge: '#a08860', r: 4, ins: 0 })));
+  { const o = new Img(16, 16, '#a8957c'), q = rng(12); for (const [y, xs] of [[0, [0, 6, 11]], [5, [-3, 3, 9]], [10, [0, 5, 10]]]) for (let k = 0; k < 3; k++) { const x0 = xs[k] + 1, x1 = (k < 2 ? xs[k + 1] : xs[0] + 16), c = lite(['#d8c8ae', '#cdbb9f', '#e2d4bc', '#c6b499'][Math.floor(q() * 4)], (q() - 0.5) * 0.08); for (let j = y + 1; j <= y + 4 + (y === 10 ? 1 : 0); j++) for (let i = x0; i < x1; i++) o.set((i + 16) % 16, j % 16, j === y + 1 || i === x0 ? lite(c, 0.18) : j === y + 4 ? lite(c, -0.07) : c); } T.add('brick', o); }
+  T.add('town.path', ...M16.map((m) => patch(m, (x, y) => T.list[T.id('brick')].get(x, y), { edge: '#8c7a5e', r: 3, ins: 0 })));
   // pencil fence: runs left-right, plus a post version
   { const o = new Img(16, 16); o.rect(0, 5, 16, 7, K).rect(0, 6, 16, 2, '#ffe14d').rect(0, 8, 16, 2, '#ffc52e').rect(0, 10, 16, 1, '#d99a1c').rect(0, 12, 16, 1, al('#101030', 70)); T.add('pencilM', o);
     const a = o.copy(); a.rect(0, 0, 5, 16, [0, 0, 0, 0]); for (let y = 0; y < 16; y++) for (let x = 0; x < 7; x++) a.clear(x, y); a.poly([[0, 8.5], [7, 5], [7, 12]], K).poly([[2, 8.5], [7, 6], [7, 11]], '#f2c99b').rect(0, 8, 3, 1, K); T.add('pencilL', a);
@@ -116,7 +139,7 @@ export function buildTiles() {
   // rocks the size of a thumb
   for (const [n, a, b, d] of [['rock', '#a8adc0', '#d8dcea', '#6a7088'], ['rockd', '#c0905a', '#e0b880', '#805830'], ['rockg', '#5a4a9a', '#8a7ad8', '#352a66']]) { const o = new Img(16, 16); o.oval(7.5, 13, 6.6, 2.2, al('#101030', 70)).oval(7.5, 8.5, 6.8, 6, K).oval(7.5, 8.5, 5.8, 5, a).oval(6, 6.5, 3.4, 2.2, b).hl(4, 11, 12, d).hl(9, 12, 10, d); T.add(n, o); }
   // ---- cliffs (one-way hops in the wild): per theme, facing south
-  for (const t of THEMES) { const c = TH[t], o = new Img(16, 16); o.rect(0, 0, 16, 6, c.g[0]).hl(0, 15, 5, c.g[2]).hl(0, 15, 6, K).rect(0, 7, 16, 7, t === 'galaxy' ? '#1a1438' : c.path[2]).dither(0, 10, 16, 4, mix(t === 'galaxy' ? '#1a1438' : c.path[2], K, 0.35)).hl(0, 15, 14, K).rect(0, 15, 16, 1, c.g[3]); T.add(`${t}.cliff`, o); }
+  for (const t of LANDS) { const c = TH[t], o = new Img(16, 16), face = t === 'galaxy' ? '#241c48' : t === 'street' ? '#8a6a5c' : c.path[2], q = pnoise(51, 16); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const lip = 5 + WOB[(x * 3) & 15]; if (y < lip) o.set(x, y, y > lip - 2 ? c.g[2] : c.g[0]); else if (y === lip) o.set(x, y, c.g[3]); else if (y < 15) { const v = q(x, y, 4) * 0.5 + q(x, y, 2) * 0.5 + (y % 4 === 1 ? -0.16 : 0); o.set(x, y, lite(face, v > 0.6 ? 0.14 : v < 0.36 ? -0.26 : -(y - 6) * 0.018)); } else o.set(x, y, lite(c.g[3], -0.1)); } T.add(`${t}.cliff`, o); }
   // ---- indoors
   { const o = new Img(16, 16, '#e8c890'); o.hl(0, 15, 7, '#c8a468').hl(0, 15, 15, '#c8a468').vl(5, 0, 7, '#c8a468').vl(12, 8, 15, '#c8a468'); T.add('in.floor', o); const c = new Img(16, 16, '#4aa3e0'); c.dither(0, 0, 16, 16, '#5fb3ea'); T.add('in.blue', c); const g = new Img(16, 16, '#42b264'); g.dither(0, 0, 16, 16, '#3aa65a'); T.add('in.green', g);
     const w = new Img(16, 16, '#f4ead8'); w.hl(0, 15, 12, '#c8b090').rect(0, 13, 16, 3, '#a8713a').hl(0, 15, 15, K); T.add('in.wall', w); const k = new Img(16, 16, '#0c0d16'); T.add('in.void', k); const v = new Img(16, 16, '#0c0d16'); v.rect(0, 12, 16, 4, '#d8c8a8').hl(0, 15, 12, '#f4ead8'); T.add('in.top', v);
@@ -124,5 +147,14 @@ export function buildTiles() {
     const s = new Img(16, 16, '#8a5a2b'); s.box(0, 0, 16, 16, K).rect(1, 1, 14, 6, '#3a2418').rect(1, 8, 14, 7, '#3a2418'); ['#e2443b', '#ffd23f', '#4aa3e0', '#5cc45a'].forEach((q, i) => s.rect(2 + i * 3, 3, 2, 4, q).oval(3 + i * 3.4, 12, 1.6, 1.8, ['#f8f8f0', '#ff9ec2', '#ffd23f', '#7fe0d0'][i])); T.add('in.shelf', s);
     const p = new Img(16, 16); p.rect(5, 10, 6, 6, K).rect(6, 11, 4, 4, '#c2551a').oval(7.5, 6, 6, 5.6, K).oval(7.5, 6, 5, 4.6, '#3fa34d').oval(6, 4.5, 2.4, 1.8, '#8ed868'); T.add('in.plant', p); const b = new Img(16, 16); b.rect(1, 0, 14, 16, K).rect(2, 1, 12, 6, '#f8f8f0').rect(2, 7, 12, 8, '#e2443b').hl(2, 13, 7, '#ff8a7a'); T.add('in.bed', b);
     const l = new Img(16, 16); l.rect(1, 1, 14, 15, K).rect(2, 2, 12, 9, '#2a6aa8').dither(2, 2, 12, 9, '#4aa3e0').rect(4, 4, 5, 1, '#ffffff').rect(4, 6, 7, 1, '#ffffff').rect(2, 12, 12, 3, '#c8ccd8').rect(3, 13, 2, 1, '#e2443b').rect(6, 13, 2, 1, '#5cc45a'); T.add('in.pc', l); }
+  // ---- the bowling alley
+  for (const v of [0, 1]) { const o = new Img(16, 16, '#23244a'), q = rng(60 + v); o.dither(0, 0, 16, 16, '#262850'); const C = ['#3fb8d0', '#d0559c', '#e0b040', '#6fc06a']; for (let i = 0; i < 4; i++) { const x = 2 + Math.floor(q() * 11), y = 2 + Math.floor(q() * 11), k = C[(i + v) % 4]; if (i % 2) o.set(x, y, k).set(x + 1, y - 1, k).set(x + 2, y, k).set(x + 3, y + 1, k); else o.box(x, y, 3, 3, k); } T.add(v ? 'in.carpet2' : 'in.carpet', o); }
+  { const o = new Img(16, 16), q = rng(8); for (let x = 0; x < 16; x += 4) { const c = lite('#d2a062', (q() - 0.5) * 0.16); o.rect(x, 0, 4, 16, c).vl(x, 0, 15, lite(c, -0.18)).vl(x + 2, 3 + Math.floor(q() * 6), 12, lite(c, -0.06)); } T.add('in.wood', o); }
+  { const o = new Img(16, 16, '#2c2b56'); o.hl(0, 15, 4, '#57d8f0').hl(0, 15, 5, '#2a6a90').hl(0, 15, 9, '#ff6ab8').hl(0, 15, 10, '#7a2f68').rect(0, 13, 16, 3, '#1a1a36'); T.add('in.nwall', o); const p = new Img(16, 16, '#0c0d16'); p.rect(0, 12, 16, 4, '#4a4886').hl(0, 15, 12, '#6a68a8'); T.add('in.ntop', p); }
+  { const o = new Img(16, 16); o.rect(0, 1, 16, 14, K).rect(1, 2, 14, 5, '#e07a3a').hl(1, 14, 2, '#f8a868').rect(1, 8, 14, 5, '#c8602a').hl(1, 14, 8, '#e88a4a').rect(2, 14, 2, 2, '#565f78').rect(12, 14, 2, 2, '#565f78'); T.add('in.seat', o); }
+  { const o = new Img(16, 16); o.rect(0, 3, 16, 12, K).rect(1, 9, 14, 5, '#6a7088').hl(1, 14, 9, '#a8adc0'); ['#d8433c', '#3f86d0', '#7a4cc0'].forEach((c, i) => o.oval(2.5 + i * 5, 6.5, 2.6, 2.8, K).oval(2.5 + i * 5, 6.5, 2, 2.2, c).set(2 + i * 5, 5, '#ffffff')); T.add('in.rack', o); }
+  { const o = new Img(16, 16, '#6b4630'); o.box(0, 0, 16, 16, K); for (const y of [1, 6, 11]) { o.rect(1, y, 14, 4, '#33211a'); for (let i = 0; i < 3; i++) { const c = ['#d8433c', '#3f86d0', '#e8e4d8'][(i + y) % 3]; o.rect(2 + i * 4, y + 1, 3, 2, c).set(4 + i * 4, y + 3, '#f0e8d8').set(2 + i * 4, y + 3, '#f0e8d8'); } } T.add('in.shoes', o); }
+  // ---- a little speckle on everything flat, and no pure black lines
+  T.list.forEach((o, i) => { if (!skip.has(i) && T.names['in.void'] !== i) grain(soften(o, 0.62), 0.03, 7); });
   return T;
 }

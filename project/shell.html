@@ -7,10 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Cart Blanche">
-<meta name="description" content="Ninety holes of tiny mini golf in one big retro park. Play a friend online or take on four rivals.">
-<meta property="og:title" content="Cart Blanche Pocket">
-<meta property="og:description" content="Ninety holes of tiny mini golf in one big retro park.">
+<meta name="apple-mobile-web-app-title" content="Sports World">
+<meta name="description" content="One huge retro park and six sports: mini golf, tennis, pickleball, volleyball, HORSE and bowling. Play a friend online or take on four rivals.">
+<meta property="og:title" content="Sports World">
+<meta property="og:description" content="One huge retro park, six sports, and you are the size of a golf ball.">
 <link rel="manifest" href="app.webmanifest">
 <title>$GODOT_PROJECT_NAME</title>
 <style>
@@ -25,9 +25,9 @@ canvas{display:block;outline:none;image-rendering:pixelated;touch-action:none}
 $GODOT_HEAD_INCLUDE
 </head>
 <body>
-<canvas id="canvas" tabindex="0">Cart Blanche Pocket, a mini golf game.</canvas>
+<canvas id="canvas" tabindex="0">Sports World, a game with six sports in one big park.</canvas>
 <div id="edge"></div>
-<div id="load"><img src="index.icon.png" alt=""><div id="bar"><i></i></div><div id="msg" role="status">Mowing 90 greens...</div></div>
+<div id="load"><img src="index.icon.png" alt=""><div id="bar"><i></i></div><div id="msg" role="status">Pumping up the balls...</div></div>
 <script src="$GODOT_URL"></script>
 <script>
 const CONF=$GODOT_CONFIG, THREADS=$GODOT_THREADS_ENABLED, el=(i)=>document.getElementById(i), bar=document.querySelector('#bar i'), say=(t)=>{const m=el('msg');if(m)m.textContent=t};
@@ -37,7 +37,7 @@ window.edges=()=>{const c=getComputedStyle(el('edge')),d=devicePixelRatio||1;ret
 window.canfull=()=>!!(document.fullscreenEnabled||document.webkitFullscreenEnabled); window.isfull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement)||matchMedia('(display-mode:fullscreen),(display-mode:standalone)').matches||navigator.standalone===true;
 window.full=(on)=>{const r=document.documentElement;try{const p=on?(r.requestFullscreen||r.webkitRequestFullscreen).call(r,{navigationUI:'hide'}):(document.exitFullscreen||document.webkitExitFullscreen).call(document);if(p&&p.catch)p.catch(()=>{})}catch{}};
 // Sends an invite link: 'shared', 'copied', or '' when neither is possible.
-window.invite=(room)=>{const u=location.origin+location.pathname+'?room='+room;if(navigator.share){navigator.share({title:'Cart Blanche Pocket',text:'Play mini golf with me! Room '+room,url:u}).catch(()=>{});return 'shared'}if(navigator.clipboard){navigator.clipboard.writeText(u).catch(()=>{});return 'copied'}
+window.invite=(room)=>{const u=location.origin+location.pathname+'?room='+room;if(navigator.share){navigator.share({title:'Sports World',text:'Come and play Sports World with me! Room '+room,url:u}).catch(()=>{});return 'shared'}if(navigator.clipboard){navigator.clipboard.writeText(u).catch(()=>{});return 'copied'}
   const t=document.createElement('textarea');t.value=u;t.style.cssText='position:fixed;opacity:0;font-size:16px;user-select:text;-webkit-user-select:text';document.body.append(t);t.select();t.setSelectionRange(0,u.length);let ok=false;try{ok=document.execCommand('copy')}catch{}t.remove();el('canvas').focus();return ok?'copied':''};
 addEventListener('touchend',()=>{if(canfull()&&!isfull())full(true)},{once:true});
 // The engine also asks for https. Only one sound feature needs it, and tools/build.mjs teaches the engine to do without, so a phone on the same Wi-Fi can play over plain http.

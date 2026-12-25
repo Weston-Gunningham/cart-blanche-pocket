@@ -41,4 +41,4 @@ setInterval(() => { for (const w of wss.clients) { if (!w.alive) { w.terminate()
 // Outlive the host's proxy connections, and finish open requests when the host replaces this copy.
 server.keepAliveTimeout = 120000; server.headersTimeout = 125000;
 process.on('SIGTERM', () => { server.close(); for (const w of wss.clients) w.close(1012); setTimeout(() => process.exit(0), 5000).unref(); });
-server.listen(PORT, () => console.log(`Cart Blanche Pocket on http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`Sports World on http://localhost:${PORT}`));

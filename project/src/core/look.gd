@@ -25,12 +25,13 @@ static func _load() -> void:
 	_people = (load("res://art/people.png") as Texture2D).get_image(); _people.convert(Image.FORMAT_RGBA8)
 	for f in ["carts", "carts2"]: var im := (load("res://art/%s.png" % f) as Texture2D).get_image(); im.convert(Image.FORMAT_RGBA8); _carts.append(im)
 static func _keys(l: Dictionary) -> Array:
-	return ["", SKIN[l.s][0], SKIN[l.s][1], HAIRC[l.hc][0], HAIRC[l.hc][1], CLOTH[l.sh][0], CLOTH[l.sh][1], PANTS[l.pa][0], PANTS[l.pa][1], CLOTH[l.hatc][0], CLOTH[l.hatc][1], PAINT[l.paint][0], PAINT[l.paint][1], PAINT[l.paint][2], SKIN[l.s][2]].map(func(c): return Color(c) if c != "" else Color.WHITE)
+	return ["", SKIN[l.s][0], SKIN[l.s][1], HAIRC[l.hc][0], HAIRC[l.hc][1], CLOTH[l.sh][0], CLOTH[l.sh][1], PANTS[l.pa][0], PANTS[l.pa][1], CLOTH[l.hatc][0], CLOTH[l.hatc][1], PAINT[l.paint][0], PAINT[l.paint][1], PAINT[l.paint][2], SKIN[l.s][2]].map(func(c): return _shades(Color(c)) if c != "" else _shades(Color.WHITE))
+static func _shades(c: Color) -> Array: return [c, c.lerp(Color.WHITE, 0.17), Color(c.r * 0.88, c.g * 0.88, c.b * 0.88), c.lerp(Color("161426"), 0.66)] ## plain, light, dark, outline: the same sums as in tools/people.mjs
 static func _swap(im: Image, l: Dictionary) -> void:
 	var d := im.get_data(); var ks := _keys(l); var i := 0; var n := d.size()
 	while i < n:
-		if d[i + 2] == 254 and d[i + 1] == 1 and d[i + 3] > 0:
-			var c: Color = ks[clampi(d[i] / 10, 1, 14)]; d[i] = c.r8; d[i + 1] = c.g8; d[i + 2] = c.b8
+		if d[i + 2] == 254 and d[i + 1] < 5 and d[i + 3] > 0:
+			var c: Color = ks[clampi(d[i] / 10, 1, 14)][clampi(d[i + 1] - 1, 0, 3)]; d[i] = c.r8; d[i + 1] = c.g8; d[i + 2] = c.b8
 		i += 4
 	im.set_data(im.get_width(), im.get_height(), false, Image.FORMAT_RGBA8, d)
 static func _part(im: Image, row: int, column: int, at: Vector2i) -> void: im.blend_rect(_people, Rect2i(column * 16, row * 24, 16, 24), at)
@@ -38,12 +39,12 @@ static func _person(im: Image, l: Dictionary, body: int, dir: int, x: int, y: in
 	_part(im, 0, body, Vector2i(x, y)); _part(im, 1, dir, Vector2i(x, y + bob))
 	if l.h > 0 and l.hat != 7: _part(im, 2 + l.h, dir, Vector2i(x, y + bob))
 	if l.hat > 0: _part(im, 8 + l.hat, dir, Vector2i(x, y + bob))
-## 9 frames, 16x24: down, down step, up, up step, side, side step, putt down, putt up, putt side (sides face left)
+## 14 frames, 16x24: down, down step, up, up step, side, side step, putt down, putt up, putt side, arms up down, up, side, racket arm down, up (sides face left)
 static func people(l: Dictionary) -> Texture2D:
 	var k := "p" + str(l.s, l.h, l.hc, l.sh, l.pa, l.hat, l.hatc)
 	if _tex.has(k): return _tex[k]
-	_load(); var im := Image.create_empty(144, 24, false, Image.FORMAT_RGBA8)
-	for i in 9: _person(im, l, i, [0, 0, 1, 1, 2, 2, 0, 1, 2][i], i * 16, 0, 1 if i == 1 or i == 3 or i == 5 else 0)
+	_load(); var im := Image.create_empty(224, 24, false, Image.FORMAT_RGBA8)
+	for i in 14: _person(im, l, i, [0, 0, 1, 1, 2, 2, 0, 1, 2, 0, 1, 2, 0, 1][i], i * 16, 0, 1 if i == 1 or i == 3 or i == 5 else 0)
 	_swap(im, l); _tex[k] = ImageTexture.create_from_image(im); return _tex[k]
 ## One of sixteen sides, two frames next to each other. CELL is a frame and BASE is where the cart's middle on the ground is, for one and for two in the seats
 const CELL := [Vector2i(40, 50), Vector2i(48, 56)]

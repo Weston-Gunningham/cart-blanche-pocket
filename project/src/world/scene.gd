@@ -7,6 +7,12 @@ var world: World
 var props: Texture2D = load("res://art/props.png")
 var tiles: Texture2D = load("res://art/tiles.png")
 var balls: Texture2D = load("res://art/balls.png")
+var flats: Texture2D = load("res://art/courts.png")
+var sky := Node2D.new() ## cloud shadows, over everything
+var shady := 1.0 ## how strong they are
+var busy_court := -1 ## the court a match is on: the match draws its own balls and pins
+var things: Array = [] ## what a match adds: [depth, callable]
+var rings: Array = [] ## and circles on the ground: [middle, size, colour]
 var part := {}
 var clock := 0.0
 var view := Rect2()
@@ -27,9 +33,10 @@ var font: Font
 var px := 1.0 ## screen dots to one of ours; moving things sit on those, so they glide
 func snug(p: Vector2) -> Vector2: return (p * px).floor() / px
 func setup(w: World) -> void:
-	world = w; font = load("res://art/font.fnt")
+	world = w; font = load("res://art/font.fnt"); sky.material = w.sky; add_child(sky); sky.draw.connect(func(): sky.draw_rect(view.grow(4.0), Color.WHITE))
 	for i in w.info.names.size(): var p: Array = w.info.parts[i]; part[w.info.names[i]] = Rect2(p[0], p[1], p[2], p[3])
 func tick(dt: float) -> void:
+	net_shake = maxf(0.0, net_shake - dt * 0.55)
 	var i := fx.size() - 1
 	while i >= 0:
 		var f: Array = fx[i]; f[6] -= dt
@@ -79,7 +86,10 @@ func _worn(w: Walker) -> Texture2D:
 	return e[1]
 func _draw() -> void:
 	if world == null: return
-	L = []; var v := view.grow(8.0)
+	L = []; var v := view.grow(8.0); sky.queue_redraw(); world.sky.set_shader_parameter("dark", 0.0 if room.size.x > 0.0 else 0.17 * shady)
+	for i in world.info.courts.size(): _court(i, v)
+	for e in things: L.append([e[0], 4, e[1]])
+	for e in rings: hoop(e[0], e[1], 0, TAU, e[2], 1.0)
 	# scenery
 	for cy in range(int(v.position.y) >> 7, (int(v.end.y + 96.0) >> 7) + 1):
 		for cx in range(int(v.position.x - 60.0) >> 7, (int(v.end.x + 60.0) >> 7) + 1):
@@ -117,26 +127,51 @@ func _yard(v: Rect2) -> void: ## indoors you see the house cut open, standing in
 	for y in range(a.y, b.y):
 		for x in range(a.x, b.x):
 			if r.has_point(Vector2i(x, y)): continue
-			var h := absi(x * 7919 + y * 104729 + x * y * 31) % 23; tile(int(g[4] if x == door and y >= r.end.y else g[1 if h == 3 else (2 if h == 7 else (3 if h == 11 else 0))]), Vector2(x, y) * 16.0)
+			tile(int(g[1]) if x == door and y >= r.end.y else int(g[0]) + (x & 3) + (y & 3) * 4, Vector2(x, y) * 16.0)
 	var o := room; var wall := Color("f4ead8"); var way := Rect2(door * 16.0, o.end.y - 1.0, 16, 7) ## walls, open at the mat
 	draw_rect(Rect2(o.position, Vector2(o.size.x, 12)), wall); draw_rect(Rect2(o.position, Vector2(o.size.x, 2)), Color("d8c8a4"))
 	draw_rect(Rect2(o.position.x - 3.0, o.end.y + 5.0, o.size.x + 12.0, 4), Color(0.06, 0.06, 0.18, 0.28)); draw_rect(Rect2(o.end.x + 5.0, o.position.y + 6.0, 4, o.size.y - 1.0), Color(0.06, 0.06, 0.18, 0.28))
 	for q in [Rect2(o.position.x - 5.0, o.position.y - 5.0, o.size.x + 10.0, 5), Rect2(o.position.x - 5.0, o.position.y, 5, o.size.y), Rect2(o.end.x, o.position.y, 5, o.size.y), Rect2(o.position.x - 5.0, o.end.y, way.position.x - o.position.x + 5.0, 5), Rect2(way.end.x, o.end.y, o.end.x + 5.0 - way.end.x, 5)]: draw_rect(q, INK); draw_rect(q.grow(-1.0), wall)
-	var n: String = ["meadow.tree", "meadow.tree", "snack.tree", "cove.tree", "dino.tree", "galaxy.tree"][yard]; var t: Rect2 = part[n]; var keep := room.grow(9.0); var lane := Rect2(door * 16.0 - 12.0, room.end.y, 40, 900)
+	var kinds: Array = world.info.trees[yard]; var keep := room.grow(9.0); var lane := Rect2(door * 16.0 - 12.0, room.end.y, 40, 900)
 	for y in range(a.y, b.y + 1):
 		if posmod(y, 2) == 1: continue
 		for x in range(a.x, b.x):
-			var h := absi(x * 6271 + y * 26699 + x * y * 17) % 100; var edge := absf(x + 0.5 - room.get_center().x / 16.0) > r.size.x * 0.5 + 0.5; if posmod(x + y / 2, 2) == 1 or h > (62 if edge or absi(y - r.get_center().y) > r.size.y / 2 + 6 else 24): continue
-			var p := Vector2(x * 16.0 + 8.0 + h % 7 - 3.0, y * 16.0 + 14.0); var q := Rect2(p.x - t.size.x / 2.0, p.y - t.size.y, t.size.x, t.size.y); if q.intersects(keep) or q.intersects(lane): continue
-			shade(p - Vector2(0, 2), 12.0, 4.0); prop_at(n, p)
+			var h := absi(x * 6271 + y * 26699 + x * y * 17) % 100; var edge := absf(x + 0.5 - room.get_center().x / 16.0) > r.size.x * 0.5 + 0.5; if posmod(x + y / 2, 2) == 1 or h > (38 if edge or absi(y - r.get_center().y) > r.size.y / 2 + 6 else 24): continue
+			var n: String = kinds[h % kinds.size()]; var t: Rect2 = part[n]; var p := Vector2(x * 16.0 + 8.0 + h % 7 - 3.0, y * 16.0 + 14.0); var q := Rect2(p.x - t.size.x / 2.0, p.y - t.size.y, t.size.x, t.size.y); if q.intersects(keep) or q.intersects(lane): continue
+			prop_at(n, p)
 func prop_at(n: String, p: Vector2) -> void: var r: Rect2 = part[n]; draw_texture_rect_region(props, Rect2((p - Vector2(r.size.x / 2.0, r.size.y - 2.0)).floor(), r.size), r)
 func label(p: Vector2, s: String, c := Color.WHITE) -> void:
 	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x; var q := snug(Vector2(p.x - floorf(w / 2.0), p.y))
 	for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(1, 1)]: draw_string(font, q + d, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, INK)
 	draw_string(font, q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, c)
+const KIND := ["tennis", "pickle", "volley", "hoops", "bowl"]
+func _court(i: int, v: Rect2) -> void: ## a playing surface with its net, hoop or pins
+	var c: Array = world.info.courts[i]; var o := Vector2(c[1], c[2]); var n: String = KIND[int(c[0])]; var r: Array = world.info.courtart[n]; var z := Vector2(r[2], r[3])
+	if not v.intersects(Rect2(o, z).grow(60.0)): return
+	draw_texture_rect_region(flats, Rect2(o, z), Rect2(Vector2(r[0], r[1]), z)); var x := o.x + z.x * 0.5
+	match n:
+		"tennis", "pickle", "volley": var y := o.y + z.y * 0.5; L.append([y, 4, flat_top.bind("net." + n, Vector2(x, y + 4.0))])
+		"hoops":
+			var y: float = o.y + world.info.court.hoops.ringy; L.append([y - 18.0, 4, flat_top.bind("hoop.back", Vector2(x, y - 17.0))]); L.append([y - 4.0, 4, _ring.bind("hoop.far", Vector2(x, y))]); L.append([y + 5.0, 4, _ring.bind("hoop.near", Vector2(x, y))])
+			if i != busy_court: L.append([y + 60.0, 4, ball_at.bind("b.basket", Vector2(x + 44.0, y + 60.0), 0.0, 0.0)])
+		"bowl":
+			if i == busy_court: return
+			for l in 4: for k in 10: var q := o + Bowl.spot(l, k); L.append([q.y, 4, pin.bind(q, 0, 0.0)])
+func flat_top(n: String, base: Vector2) -> void: var r: Rect2 = part[n]; draw_texture_rect_region(props, Rect2(floorf(base.x - r.size.x * 0.5), floorf(base.y - r.size.y), r.size.x, r.size.y), r) ## base: the middle of its lowest row
+var net_shake := 0.0 ## the ring's net after a ball drops through
+func _ring(n: String, p: Vector2) -> void: var r: Rect2 = part[n]; var s := sin(net_shake * 40.0) * net_shake * 3.0 if n == "hoop.near" else 0.0; draw_texture_rect_region(props, Rect2(floorf(p.x - 14.0), floorf(p.y - float(world.info.court.hoops.rim) - 6.0), 28, 24.0 + s), r)
+func pin(p: Vector2, f: int, z: float) -> void: var r: Rect2 = part["pins"]; draw_texture_rect_region(props, Rect2(snug(p - Vector2(12, 21 if f == 0 else 13) - Vector2(0, z)), Vector2(24, 24)), Rect2(r.position + Vector2(f % 8 * 24, 0), Vector2(24, 24)))
+func ball_at(n: String, p: Vector2, z: float, roll: float, dark := 0.32) -> void: ## a match ball: p on the ground, z above it
+	var r: Rect2 = part[n]; var d := r.size.y; if dark > 0.0: shade(p, d * 0.42 * (1.0 - minf(0.4, z / 260.0)), d * 0.22, dark * (1.0 - minf(0.6, z / 200.0)))
+	draw_texture_rect_region(props, Rect2(snug(p - Vector2(d * 0.5, d - 1.0 + z)), Vector2(d, d)), Rect2(r.position + Vector2(posmod(int(roll), 4) * d, 0), Vector2(d, d)))
+func racket(w: Walker, up: float) -> void:
+	var d := 0 if w.dir == 2 else (1 if w.dir == 0 else 2); var high := w.frame == 12 or w.frame == 13; var h: Vector2 = [Vector2(-6, -10), Vector2(6, -10), Vector2(4 if w.dir == 1 else -4, -9)][d]
+	if high: h = Vector2(-7 if d == 0 else 7, -17)
+	if w.mirror and d < 2: h.x = -h.x
+	var f := posmod(roundi(w.gear_ang / (PI / 8.0)), 16); var r: Rect2 = part[w.gear]; draw_texture_rect_region(props, Rect2(snug(w.pos + h - Vector2(22, 22.0 + up)), Vector2(44, 44)), Rect2(r.position + Vector2(f % 8, f / 8) * 44.0, Vector2(44, 44)))
 func _prop(p: Array) -> void:
 	var s: Array = world.info.parts[p[0]]; var r := Rect2(p[1] - int(s[2] / 2.0), p[2] - s[3] + 2.0, s[2], s[3]); var a := 1.0
-	if s[3] > 40 and p[2] > ghost.y + 4.0 and r.grow(-4.0).has_point(ghost + Vector2(0, -8)): a = 0.45
+	if s[3] > 26 and p[2] > ghost.y + 2.0 and r.grow(-3.0).intersects(Rect2(ghost - Vector2(5, 20), Vector2(10, 18))): a = 0.4
 	draw_texture_rect_region(props, r, Rect2(s[0], s[1], s[2], s[3]), Color(1, 1, 1, a))
 # ---- people
 func _walker(w: Walker) -> void:
@@ -144,7 +179,7 @@ func _walker(w: Walker) -> void:
 	if w.spin > 0.0: spin_y = (0.9 - w.spin) * 420.0 if w.spin_up else w.spin * 420.0
 	if w.spin > 0.0 and spin_y > 170.0: return
 	if w.poof > 0.0: _poof(p, w.poof)
-	up = snappedf(up + spin_y, 1.0 / px)
+	up = snappedf(up + spin_y + w.rise, 1.0 / px)
 	var crew: Array = [w]; var top := 27.0
 	if w.riding and w.free_pos == null:
 		for m: Walker in w.mates: if m.seated: crew.append(m)
@@ -153,14 +188,22 @@ func _walker(w: Walker) -> void:
 	else:
 		shade(p + Vector2(0, -1), 6.0, 2.6); var t := _worn(w); var d := 0 if w.dir == 2 else (1 if w.dir == 0 else 2); var k := fmod(w.gait, 1.0); var f := d * 2 + (1 if air or w.rolling and k > 0.2 and k < 0.75 else 0)
 		if w.pose >= 0: f = 6 + d
+		if w.frame >= 0: f = w.frame
 		var r := Rect2(p.x - 8.0, p.y - 23.0 - up, 16, 24); var flip := w.dir == 1 or (d < 2 and w.rolling and int(w.gait) % 2 == 1)
+		if w.frame >= 9 and w.frame != 11: flip = w.mirror
 		if w.flat > 0.0: r = Rect2(p.x - 13.0, p.y - 7.0, 26, 8); flip = false; f = 0
 		if flip: r = Rect2(r.position, Vector2(-r.size.x, r.size.y))
+		if w.gear != "" and d == 1: racket(w, up)
 		draw_texture_rect_region(t, r, Rect2(f * 16, 0, 16, 24))
+		if w.gear != "" and d != 1: racket(w, up)
 		if w.pose >= 0: _club(w)
 		elif up < 1.0: ## tall grass hides the feet
 			var ty := floori((p.y - 2.0) / 16.0); var x0 := floori((p.x - 5.0) / 16.0); var x1 := floori((p.x + 5.0) / 16.0)
-			for tx in range(x0, x1 + 1): if world.walk[clampi(ty * world.w + tx, 0, world.walk.size() - 1)] == 3 and world.hole_ix(tx, ty) < 0: tile(int(world.info.tiles.rough[maxi(0, world.region(tx, ty) - 1)]), Vector2(tx, ty) * 16.0)
+			for tx in range(x0, x1 + 1):
+				var u := world.walk[clampi(ty * world.w + tx, 0, world.walk.size() - 1)]; var g := world.region(tx, ty)
+				if u != 3 and u != 5 or world.hole_ix(tx, ty) >= 0: continue
+				if u == 3: tile(int(world.info.tiles.rough[g]), Vector2(tx, ty) * 16.0)
+				elif world.over(tx, ty) == int(world.info.tiles.hedge[g][0]): tile(int(world.info.tiles.hedge[g][1]), Vector2(tx, ty) * 16.0) ## up to the waist in leaves
 	var moods := crew.filter(func(m): return m.mood_t > 0.0); var n := ", ".join(crew.filter(func(m): return m != me and m.name != "").map(func(m): return m.name))
 	for i in moods.size(): _mood(p + Vector2((i - (moods.size() - 1) * 0.5) * 15.0, -top - up), moods[i].mood, moods[i].mood_t)
 	if n != "" and w.spin <= 0.0 and not (names_off and w.pose >= 0): label(p - Vector2(0, top + up + (12.0 if not moods.is_empty() else 0.0)), n)

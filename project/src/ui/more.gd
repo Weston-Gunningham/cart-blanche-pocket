@@ -75,17 +75,18 @@ class Dex extends Panel_: ## the ball collection
 		else: at = i; ui.sfx.play("move")
 	func miss() -> void: finish(-1)
 
-class Me extends Panel_: ## the golfer card
+class Me extends Panel_: ## the player card: numbers, then golf badges and sports medals
 	func draw() -> void:
-		var a := ui.area; var w := minf(a.size.x - 8.0, 226.0); var h := minf(212.0, a.size.y - 6.0); var r := Rect2(floorf((a.size.x - w) / 2.0), floorf((a.size.y - h) / 2.0), w, h); ui.frame(r, Color("eaf6d8")); var d := Save.d; ui.rect(Rect2(r.position + Vector2(5, 5), Vector2(w - 10.0, 15)), Color("3fa34d")); ui.text(r.position + Vector2(11, 16), "GOLFER CARD", Color.WHITE); var s = "No. " + d.id.left(5).to_upper(); ui.text(Vector2(r.end.x - 11.0 - ui.width(s), r.position.y + 16.0), s, Color.WHITE)
+		var a := ui.area; var w := minf(a.size.x - 8.0, 226.0); var h := minf(292.0, a.size.y - 6.0); var r := Rect2(floorf((a.size.x - w) / 2.0), floorf((a.size.y - h) / 2.0), w, h); ui.frame(r, Color("eaf6d8")); var d := Save.d; ui.rect(Rect2(r.position + Vector2(5, 5), Vector2(w - 10.0, 15)), Color("3fa34d")); ui.text(r.position + Vector2(11, 16), "PLAYER CARD", Color.WHITE); var s = "No. " + d.id.left(5).to_upper(); ui.text(Vector2(r.end.x - 11.0 - ui.width(s), r.position.y + 16.0), s, Color.WHITE)
 		var f := int(ui.t * 5.0) % 2; ui.draw_texture_rect_region(Look.people(d.look), Rect2(r.end.x - 66.0, r.position.y + 22.0, 48, 72), Rect2(f * 16, 0, 16, 24)); var y := r.position.y + 34.0
-		for q in [["Name", d.name], ["Tickets", str(int(d.tickets))], ["Holes played", str(int(d.holes))], ["Rounds won", str(int(d.wins))], ["Aces", str(int(d.aces))], ["Parcels", "%d/70" % d.gifts.size()], ["Balls", "%d/24" % d.balls.size()], ["Duels won", "%d/40" % d.beat.size()]]:
-			ui.text(Vector2(r.position.x + 11.0, y), q[0], Color("5b7a3a")); ui.text(Vector2(r.position.x + 82.0, y), q[1]); y += 11.0 if h < 200.0 else 13.0
-		var cw := (w - 16.0) / 5.0; y = r.end.y - 56.0
-		for i in 5:
-			var x := r.position.x + 8.0 + i * cw; ui.rect(Rect2(x + 1.0, y, cw - 2.0, 48), Color("cfe6b0")); var n: int = d.stars[i]; ui.oval(Vector2(x + cw / 2.0, y + 14.0), 11, 11, UI.INK); ui.oval(Vector2(x + cw / 2.0, y + 14.0), 10, 10, Color(["42b264", "ff8ac0", "2ec5c0", "a8c452", "6a5cd8"][i]) if n > 0 else Color("9fb088")); ui.text(Vector2(x + cw / 2.0 - 3.0, y + 18.0), "\u2605" if n > 0 else "?", Color.WHITE)
-			for k in 4: ui.rect(Rect2(x + cw / 2.0 - 13.0 + k * 7.0, y + 30.0, 5, 5), Color("ffd23f") if k < n else Color("9fb088"))
-			var nm: String = ["MEADOW", "SNACK", "COVE", "DIG", "SPACE"][i]; ui.text(Vector2(x + (cw - ui.width(nm)) / 2.0, y + 45.0), nm, Color("5b7a3a"))
+		for q in [["Name", d.name], ["Tickets", str(int(d.tickets))], ["Holes played", str(int(d.holes))], ["Rounds won", str(int(d.wins))], ["Aces", str(int(d.aces))], ["Parcels", "%d/100" % d.gifts.size()], ["Balls", "%d/24" % d.balls.size()], ["Duels won", "%d/40" % d.beat.size()], ["Best rally", "%d hits" % maxi(int(Save.sport(0).b), maxi(int(Save.sport(1).b), int(Save.sport(2).b)))], ["Best shot", "%d ft" % int(Save.sport(3).b)], ["Bowling", "%d pins" % int(Save.sport(4).b)]]:
+			ui.text(Vector2(r.position.x + 11.0, y), q[0], Color("5b7a3a")); ui.text(Vector2(r.position.x + 82.0, y), q[1]); y += 10.0 if h < 285.0 else 13.0
+		var cw := (w - 16.0) / 5.0; y = r.end.y - 100.0
+		for q in 10: ## five courses, then five sports
+			var i := q % 5; if q == 5: y += 46.0
+			var x := r.position.x + 8.0 + i * cw; ui.rect(Rect2(x + 1.0, y, cw - 2.0, 44), Color("cfe6b0") if q < 5 else Color("c8dcea")); var n: int = d.stars[i] if q < 5 else int(Save.sport(i).m); ui.oval(Vector2(x + cw / 2.0, y + 13.0), 10, 10, UI.INK); ui.oval(Vector2(x + cw / 2.0, y + 13.0), 9, 9, Color(["42b264", "ff8ac0", "2ec5c0", "a8c452", "6a5cd8", "4a7cc0", "5aa06a", "e0b84c", "e07a3a", "8a5ad0"][q]) if n > 0 else Color("9fb088")); ui.text(Vector2(x + cw / 2.0 - 3.0, y + 17.0), "\u2605" if n > 0 else "?", Color.WHITE)
+			for k in 4: ui.rect(Rect2(x + cw / 2.0 - 13.0 + k * 7.0, y + 27.0, 5, 5), Color("ffd23f") if k < n else Color("9fb088"))
+			var nm: String = ["MEADOW", "SNACK", "COVE", "DIG", "SPACE", "TENNIS", "PICKLE", "VOLLEY", "HORSE", "BOWL"][q]; ui.text(Vector2(x + (cw - ui.width(nm)) / 2.0, y + 41.0), nm, Color("5b7a3a"))
 		cross(r)
 	func key(k: String) -> void: if k in ["A", "B", "menu"]: ui.sfx.play("back"); finish(-1)
 	func miss() -> void: finish(-1)

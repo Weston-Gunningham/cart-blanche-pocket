@@ -1,7 +1,7 @@
 // People, carts and balls. Colours that players can change are stored as "key" colours and swapped in the game.
-import { Img, spr } from './px.mjs';
+import { Img, spr, mix, lite } from './px.mjs';
 export const INK = '#1a1c2c', key = (k) => [k * 10, 1, 254, 255];
-export const P = { K: INK, s: key(1), S: key(2), h: key(3), H: key(4), c: key(5), C: key(6), p: key(7), P: key(8), r: key(9), R: key(10), v: key(11), V: key(12), L: key(13), w: '#f8f8f0', W: '#c8ccd8', o: '#5b3a29', O: '#3a2418', y: '#ffd23f', Y: '#d99a1c', g: '#8a93a8', G: '#565f78', b: '#4aa3e0', e: '#e2443b', E: '#9c2430', n: key(14), t: '#7fe0d0' };
+export const P = { K: INK, s: key(1), S: key(2), h: key(3), H: key(4), c: key(5), C: key(6), p: key(7), P: key(8), r: key(9), R: key(10), v: key(11), V: key(12), L: key(13), w: '#f8f8f0', W: '#c8ccd8', o: '#5b3a29', O: '#3a2418', y: '#ffd23f', Y: '#d99a1c', g: '#8a93a8', G: '#565f78', b: '#4aa3e0', e: '#e2443b', E: '#9c2430', n: key(14), t: '#7fe0d0', k: '#221d30' };
 export const CW = 16, CH = 24;
 const body = {
   down0: ['...KccccccccK...', '..KccccccccccK..', '..KsKccccccKsK..', '..KsKCccccCKsK..', '...KKCCCCCCKK...', '....KppppppK....', '....KppKKppK....', '....KPPKKPPK....', '....KooKKooK....', '....KKK..KKK....'],
@@ -16,10 +16,10 @@ const body = {
   puttS: ['.....KccccK.....', '....KccccccK....', '...KccccccccK...', '..KssccccCCCK...', '..KssKCCCCKK....', '...KKppppppK....', '....KpppKppK....', '....KPPK.KPPK...', '...KoooK.KooK...', '...KKKK..KKKK...'],
 };
 const head = {
-  down: ['.....KKKKKK.....', '...KKssssssKK...', '..KssssssssssK..', '..KssssssssssK..', '..KssssssssssK..', '..KssKssssKssK..', '..KssKssssKssK..', '..KSnssssssnSK..', '...KSssssssSK...', '....KKSSSSKK....'],
+  down: ['.....KKKKKK.....', '...KKssssssKK...', '..KssssssssssK..', '..KssssssssssK..', '..KssssssssssK..', '..KsskssssksSK..', '..KsskssssksSK..', '..KSnssssssnSK..', '...KSssssssSK...', '....KKSSSSKK....'],
   up: ['.....KKKKKK.....', '...KKssssssKK...', '..KssssssssssK..', '..KssssssssssK..', '..KssssssssssK..', '..KssssssssssK..', '..KssssssssssK..', '..KSssssssssSK..', '...KSssssssSK...', '....KKSSSSKK....'],
-  side: ['.....KKKKKK.....', '...KKssssssKK...', '..KsssssssssKK..', '..KssssssssssK..', '..KssssssssssK..', '..KsKssssssssK..', '..KsKssssssssK..', '..KsnsssssssSK..', '...KSssssssSK...', '....KKSSSSKK....'],
-  blink: ['.....KKKKKK.....', '...KKssssssKK...', '..KssssssssssK..', '..KssssssssssK..', '..KssssssssssK..', '..KssssssssssK..', '..KsKKssssKKsK..', '..KSnssssssnSK..', '...KSssssssSK...', '....KKSSSSKK....'],
+  side: ['.....KKKKKK.....', '...KKssssssKK...', '..KsssssssssKK..', '..KssssssssssK..', '..KssssssssssK..', '..KskssssssssK..', '..KskssssssssK..', '..KsnsssssssSK..', '...KSssssssSK...', '....KKSSSSKK....'],
+  blink: ['.....KKKKKK.....', '...KKssssssKK...', '..KssssssssssK..', '..KssssssssssK..', '..KssssssssssK..', '..KssssssssssK..', '..KskksssskksK..', '..KSnssssssnSK..', '...KSssssssSK...', '....KKSSSSKK....'],
 };
 // overlays start 4 rows above the head
 const hair = {
@@ -31,7 +31,7 @@ const hair = {
   long: [
     ['', '', '', '', '.....KKKKKK.....', '...KKhhhhhhKK...', '..KhhhhhhhhhhK..', '..KhhhhHHhhhhK..', '.KhhHHs..sHHhhK.', '.KhHs......sHhK.', '.KhH........HhK.', '.KhH........HhK.', '.KhhK......KhhK.', '.KhhKK....KKhhK.', '.KHhK......KhHK.', '..KK........KK..'],
     ['', '', '', '', '.....KKKKKK.....', '...KKhhhhhhKK...', '..KhhhhhhhhhhK..', '..KhhhhhhhhhhK..', '.KhhhhhhhhhhhhK.', '.KhhhhhhhhhhhhK.', '.KhhhhhhhhhhhhK.', '.KhhhhhhhhhhhhK.', '.KhhhhhhhhhhhhK.', '.KhhHhhHHhhHhhK.', '.KHhHhhHHhhHhHK.', '..KKKHHKKHHKKK..'],
-    ['', '', '', '', '.....KKKKKK.....', '...KKhhhhhhKK...', '..KhhhhhhhhhKK..', '..KhhhhhhhhhhK..', '..KHsHhhhhhhhhK.', '..K...HhhhhhhhK.', '.......hhhhhhhK.', '.......Hhhhhhh K', '........hhhhhhK.', '.......KHhhhhhK.', '........KHhhhHK.', '.........KKKKK..'],
+    ['', '', '', '', '.....KKKKKK.....', '...KKhhhhhhKK...', '..KhhhhhhhhhKK..', '..KhhhhhhhhhhK..', '..KHsHhhhhhhhhK.', '..K...HhhhhhhhK.', '.......hhhhhhhK.', '.......HhhhhhhK.', '........hhhhhhK.', '.......KHhhhhhK.', '........KHhhhHK.', '.........KKKKK..'],
   ],
   curly: [
     ['', '', '....KKKKKKKK....', '..KKhhhhhhhhKK..', '.KhhhHhhhhHhhhK.', '.KhhhhhhhhhhhhK.', 'KhhHhhhhhhhhHhhK', 'KhhhhHhhhhHhhhhK', 'KhhhH.s..s.HhhhK', '.KhH........HhK.', '.KhH........HhK.', '.KHhK......KhHK.', '..KKK......KKK..'],
@@ -91,10 +91,31 @@ const hat = {
     ['......KKK.......', '.....KyyyK......', '......KKKK......', '.....KrrrrK.....', '....KrwwrrrK....', '....KrrrrwwK....', '...KwwrrrrrrK...', '...KrrrwwrrrK...', '...KKKKKKKKKK...'],
   ],
 };
+Object.assign(body, {
+  // both arms up: a shot at the ring, a block, a cheer. These start beside the head, ten rows higher
+  upD: ['.KK..........KK.', 'KssK........KssK', 'KssK........KssK', 'KsSK........KSsK', '.KsK........KsK.', '.KsK........KsK.', '.KsK........KsK.', '.KccK......KccK.', '.KcccK....KcccK.', '..KcccKKKKcccK..', '..KccccccccccK..', '...KccccccccK...', '...KCccccccCK...', '...KCCccccCCK...', '....KCCCCCCK....', '....KppppppK....', '....KppKKppK....', '....KPPKKPPK....', '....KooKKooK....', '....KKK..KKK....'],
+  upU: ['.KK..........KK.', 'KssK........KssK', 'KssK........KssK', 'KsSK........KSsK', '.KsK........KsK.', '.KsK........KsK.', '.KsK........KsK.', '.KccK......KccK.', '.KcccK....KcccK.', '..KcccKKKKcccK..', '..KccccccccccK..', '...KccccccccK...', '...KCccccccCK...', '...KCCccccCCK...', '....KCCCCCCK....', '....KppppppK....', '....KppKKppK....', '....KPPKKPPK....', '....KOOKKOOK....', '....KKK..KKK....'],
+  upS: ['.KK.............', 'KssK............', 'KssK............', 'KsSK............', '.KsK............', '.KsK............', '.KssK...........', '.KKcsK..........', '..KKccK.........', '....KccKcccK....', '....KcccccccK...', '....KccccccK....', '....KccccCCK....', '.....KcCCCK.....', '.....KCCCCK.....', '.....KppppK.....', '.....KppppK.....', '.....KPpPPK.....', '....KoooooK.....', '....KKKKKKK.....'],
+  // the right arm out, for a racket or a ball
+  armD: ['.KKKccccccccK...', 'KscccccccccccK..', 'KssccccccccKcK..', '.KKKKCccccCKsK..', '....KCCCCCCKK...', '....KppppppK....', '...KpppKKpppK...', '...KPPK..KPPK...', '...KooK..KooK...', '...KKK....KKK...'],
+  armU: ['...KccccccccKKK.', '..KcccccccccccsK', '..KcKccccccccssK', '..KsKCccccCKKKK.', '...KKCCCCCCK....', '....KppppppK....', '...KpppKKpppK...', '...KPPK..KPPK...', '...KOOK..KOOK...', '...KKK....KKK...'],
+});
+// Light from the top left, and outlines in a deep shade of what they surround. A key colour keeps its number in red and says its shade in green: 1 plain, 2 light, 3 dark, 4 outline.
+export function tone(o, { light = true, line = 0.66 } = {}) {
+  const q = o.copy(), ink = (c) => c[3] === 255 && c[0] === 26 && c[1] === 28 && c[2] === 44, isKey = (c) => c[3] > 0 && c[2] === 254 && c[1] === 1, solid = (c) => c[3] === 255 && !ink(c);
+  for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) { const c = q.get(x, y); if (!c[3]) continue;
+    if (isKey(c)) { if (!light) continue; const g = (a, b) => !solid(q.get(x + a, y + b)), l = (g(-1, 0) ? 1 : 0) + (g(0, -1) ? 1 : 0), d = (g(1, 0) ? 1 : 0) + (g(0, 1) ? 1 : 0); if (l > d) o.set(x, y, [c[0], 2, 254, 255]); else if (d > l) o.set(x, y, [c[0], 3, 254, 255]); continue; }
+    if (!ink(c)) continue; let best = null, bw = 0; const W8 = [[0, 1, 5], [1, 0, 4], [-1, 0, 4], [0, -1, 3], [1, 1, 2], [-1, 1, 2], [1, -1, 1], [-1, -1, 1]], v = {}; for (const [a, b, w] of W8) { const n = q.get(x + a, y + b); if (!solid(n)) continue; const k = n.join(); v[k] = (v[k] || 0) + w; if (v[k] > bw) { bw = v[k]; best = n; } }
+    if (best) o.set(x, y, isKey(best) ? [best[0], 4, 254, 255] : mix(best, '#161426', line)); }
+  return o;
+}
+// The four shades of a colour, the same sums as in look.gd
+export const shades = (c) => [c, lite(c, 0.17), lite(c, -0.12), mix(c, '#161426', 0.66)];
+export const paintKey = (o, k, c) => { shades(c).forEach((x, i) => o.swap([k * 10, i + 1, 254, 255], x)); return o; };
 export const BODY = Object.keys(body), HEAD = Object.keys(head), HAIR = ['none', ...Object.keys(hair)], HAT = ['none', ...Object.keys(hat)];
 export function peopleSheet() {
-  const rows = 2 + HAIR.length + HAT.length, S = new Img(CW * 9, CH * rows), put = (r, c, m, y) => S.blit(spr(m, P), c * CW, r * CH + y);
-  BODY.forEach((k, i) => put(0, i, body[k], 14)); HEAD.forEach((k, i) => put(1, i, head[k], 4));
+  const rows = 2 + HAIR.length + HAT.length, S = new Img(CW * BODY.length, CH * rows), put = (r, c, m, y) => { const q = new Img(CW, CH); q.blit(spr(m, P), 0, y); S.blit(tone(q), c * CW, r * CH); };
+  BODY.forEach((k, i) => put(0, i, body[k], 24 - body[k].length)); HEAD.forEach((k, i) => put(1, i, head[k], 4));
   Object.values(hair).forEach((v, j) => v.forEach((m, i) => put(3 + j, i, m, 0))); Object.values(hat).forEach((v, j) => v.forEach((m, i) => put(3 + HAIR.length + j, i, m, 0)));
   return S;
 }
@@ -102,7 +123,7 @@ export function peopleSheet() {
 export function person(S, { dir = 0, frame = 0, hair = 1, hat = 0, skin = ['#f2c29b', '#d1926b'], hc = ['#5a3521', '#3b2014'], sh = ['#e2443b', '#a3262e'], pa = ['#3b5dc9', '#29366f'], ha = ['#3b5dc9', '#29366f'], bodyIx = null }) {
   const o = new Img(CW, CH), bi = bodyIx ?? dir * 2 + (frame ? 1 : 0), dy = frame ? 1 : 0, at = (r, c, y) => o.blit(S, 0, y, { sx: c * CW, sy: r * CH, w: CW, h: CH });
   at(0, bi, 0); at(1, dir, dy); if (hair && !(hat === 7)) at(2 + hair, dir, dy); if (hat) at(2 + HAIR.length + hat, dir, dy);
-  [skin[0], skin[1], hc[0], hc[1], sh[0], sh[1], pa[0], pa[1], ha[0], ha[1]].forEach((c, i) => o.swap(key(i + 1), c)); return o;
+  [skin[0], skin[1], hc[0], hc[1], sh[0], sh[1], pa[0], pa[1], ha[0], ha[1]].forEach((c, i) => paintKey(o, i + 1, c)); return paintKey(o, 14, '#f0a08a');
 }
 // Balls: 12x12, four roll frames across, one row per design. dex order is the collection order.
 const D = (n, a, b, pat, hint) => ({ n, a, b, pat, hint });

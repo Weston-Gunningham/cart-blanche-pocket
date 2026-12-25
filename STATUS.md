@@ -1,31 +1,46 @@
-# Status | 2026-12-22
+# Status | 2026-12-25
 
-Second version: free movement in every direction with an invisible thumb stick, and a picture that fills the phone. Live since 2026-12-22 at https://cart-blanche-pocket.onrender.com on the free Render plan, from the public repo Weston-Gunningham/cart-blanche-pocket.
+Third version: the game is now called Sports World. New are tennis, pickleball, beach volleyball, HORSE and bowling, a map 1.7 times as big, slightly more realistic graphics, and trees you can walk through but not drive through.
 
-Riding in friends' carts was added on 2026-12-22 and is live.
+**Not live yet.** The live game at https://cart-blanche-pocket.onrender.com is still the version of 2026-12-22 (commit `7f002eb`), until the owner says yes and `main` is pushed.
 
-## Checked
+## Checked in this version
 
 | What | Result |
 |---|---|
 | `npm test` | 6 of 6 pass: files served safely, rooms, wrong codes, a fifth player, coming back after a drop, floods |
-| All 90 holes | Reachable on foot, and finished by a simulated strong player in 7 of 7 tries each |
-| Every hole in real matches | All 90 finished, one rival at a time, no errors |
-| Full 18-hole matches against all four rivals | Five of five finished, no errors. Averages: Wobbles 64, Dents 48, The Duchess 38, Cupzilla 31 |
-| Rival levels with full thinking time (first version; the golf itself has not changed) | Average shots per course: Wobbles 57, Dents 49, The Duchess 38, Cupzilla 30. Course pars add up to 38 to 43 |
-| Two real copies online | Same scorecards after three holes, three runs out of three, with a host that sends nonsense and leaves partway |
-| Riding in each other's carts (`npm run test:rides`) | 145 of 145 checks pass with four linked copies on an uneven connection: seat order, getting out, both climbing in at once, getting out in the air, taxi, zip, indoors, latecomers, nonsense, a driver whose phone dies, and drop-off at your ball in a round |
-| How even a passenger's ride is | Within 1 to 4 pixels of a perfectly straight line, with messages up to 0.1 s late |
-| Riding, in the browser at phone size | Two real copies through the server: the button, tapping a cart from across the grass, driving, getting out, both buttons in a round. A full cart with two pretend friends |
-| Friend leaves, friend arrives late | The round goes on. The late one is told to wait for the next |
-| In the browser, this version | First-time intro, menus, map, outfit screen, options, name keyboard, walking and driving, hopping a wall, going in by tapping a door, talking, being spotted, a wild ball, pulling back and letting go |
-| In the browser, first version only | Hitting with keys, result screen, shop counter, parcels, taxi, golfer card, ball bag |
-| Pretend fingers | Eight walking angles, a full circle in the cart, sliding along things in the way, tap to walk, tap a door, every button, pull back and let go |
-| A pretend friend | Glides, faces the way they drive, and leaves cleanly |
-| Opened by network address, as a phone on the same Wi-Fi would | Starts, plays sounds, opens an online room. Checked from this computer, not from a phone. Before this it refused to start |
-| The live site | Opens as a new player, makes a room, an invite link brings in a second copy, both see each other walk, and a shot counts on both scoreboards. Two copies on one computer |
-| Screens | Phone upright, phone sideways, desktop, and an iPhone notch and home bar made up for the test |
-| Speed | About 8 to 11 ms a typical frame on this computer. The test browser itself only showed about 27 pictures a second, so smoothness on a phone is not proven |
+| Trees (`npm run test:trees`) | 60 belts of trees all over the map, up to 14 tiles deep: always through on foot, never in with a cart |
+| Riding in each other's carts on the new map (`npm run test:rides`) | 148 of 148 checks pass |
+| All 90 golf holes on the new map (`npm run test:play`) | All finished in real matches against one rival at a time, no errors |
+| Golf online, two real copies through the server | Same scorecards after three holes, with a host that sends nonsense and leaves partway |
+| The other five sports through the server | Whole matches with two to four copies, the same score on every one, also with a host who drops out and returns and a phone that sleeps |
+| The other five sports between separate programs (`npm run test:pair`) | Two copies with clocks 6 and 12 seconds apart play the end of a match in each sport: the same result on both, twice |
+| The other five sports on an uneven connection (`npm run test:matches`) | 50 of 50 matches end with the same winner and score on every phone in them. Phones lose the line and come back early or late, sleep, stall, leave for good, send nonsense, or are busy when invited |
+| In the browser, with pretend fingers | Playing points in all five sports, menus, doubles, the bowling hall, the map, the player card, an old save after the new name, the cart at the trees and walking on through |
+| Screens | Phone upright, phone sideways, desktop |
+| Speed | At phone size in the browser, a frame takes as much work in every sport as walking through town, 4 to 7 ms on a computer that is not busy. The title screen takes as long as the live version's. Not measured on a phone |
+
+## How hard the rivals are
+
+Measured with a pretend thumb that plays decently (`npm run test:sports`). Share of points or matches it wins:
+
+| Rival | Tennis | Pickleball | Volleyball | HORSE, matches | Bowling, matches |
+|---|---|---|---|---|---|
+| Wobbles | 87 % | 85 % | 85 % | 12 of 12 | 16 of 16 |
+| Dents | 79 % | 73 % | 66 % | 12 of 12 | 13 of 16 |
+| The Duchess | 49 % | 57 % | 43 % | 8 of 12 | 10 of 16 |
+| Cupzilla | 36 % | 45 % | 36 % | 4 of 12 | 3 of 16 |
+
+Golf has not changed. Average shots per course with full thinking time: Wobbles 57, Dents 49, The Duchess 38, Cupzilla 30. Course pars add up to 38 to 43.
+
+## Checked in earlier versions, not again
+
+| What | Result |
+|---|---|
+| Full 18-hole matches against all four rivals | Five of five finished, no errors |
+| First-time intro, outfit screen, name keyboard, shop counter, parcels, taxi, ball bag, wild balls | Worked in the browser |
+| Opened by network address, as a phone on the same Wi-Fi would | Starts, plays sounds, opens an online room. Checked from this computer, not from a phone |
+| An iPhone notch and home bar made up for the test | Buttons keep clear of them |
 | Sound | Effects play, and tunes start again when they end |
 
 ## Not checked

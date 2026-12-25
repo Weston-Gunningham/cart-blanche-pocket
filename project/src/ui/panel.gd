@@ -163,14 +163,15 @@ class Letters extends Panel_: ## spelling grid
 		ui.sfx.play("sel"); finish(s)
 
 class Park extends Panel_: ## the map, and taxi stops
+	const K := 0.4 ## dots on the map to a tile
 	var spots: Array = [] ## [name, map position, note]
 	var at := 0
 	var me := Vector2.ZERO
 	var dots: Array = [] ## [pos, colour]
 	var tex: Texture2D = load("res://art/map.png")
 	func draw() -> void:
-		var a := ui.area; var s := minf(1.0, minf((a.size.x - 10.0) / 176.0, (a.size.y - 66.0) / 160.0)); if s >= 1.0: s = floorf(s)
-		var r := Rect2(floorf((a.size.x - 176.0 * s) / 2.0), 6.0 + maxf(0.0, floorf((a.size.y - 66.0 - 160.0 * s) / 2.0)), 176.0 * s, 160.0 * s); ui.frame(r.grow(4)); ui.draw_texture_rect(tex, r, false); hits = []; var o := r.position
+		var a := ui.area; var z := tex.get_size(); var s := minf(1.0, minf((a.size.x - 10.0) / z.x, (a.size.y - 66.0) / z.y)); if s >= 1.0: s = floorf(s)
+		var r := Rect2(floorf((a.size.x - z.x * s) / 2.0), 6.0 + maxf(0.0, floorf((a.size.y - 66.0 - z.y * s) / 2.0)), z.x * s, z.y * s); ui.frame(r.grow(4)); ui.draw_texture_rect(tex, r, false); hits = []; var o := r.position
 		for d in dots: ui.rect(Rect2(o + d[0] * s - Vector2(2, 2), Vector2(4, 4)), UI.INK); ui.rect(Rect2(o + d[0] * s - Vector2(1, 1), Vector2(2, 2)), d[1])
 		for i in spots.size():
 			var p: Vector2 = o + spots[i][1] * s; ui.rect(Rect2(p - Vector2(4, 4), Vector2(8, 8)), UI.INK); ui.rect(Rect2(p - Vector2(3, 3), Vector2(6, 6)), Color("ffd23f") if i == at else Color.WHITE); hits.append([Rect2(p - Vector2(14, 14), Vector2(28, 28)), i])
@@ -186,6 +187,11 @@ class Park extends Panel_: ## the map, and taxi stops
 			if best >= 0: at = best; ui.sfx.play("move")
 		elif k == "A": ui.sfx.play("sel"); finish(at)
 		elif k != "": ui.sfx.play("back"); finish(-1)
+	func tap(p: Vector2) -> void: ## stops can sit close together: the nearest one wins
+		if shut.size.x > 0.0 and shut.grow(6.0).has_point(p): close(); return
+		var best := -1; var bd := 18.0
+		for h in hits: var d: float = h[0].get_center().distance_to(p); if d < bd: bd = d; best = h[1]
+		if best >= 0: pick(best)
 	func pick(i) -> void:
 		if i == at: key("A")
 		else: at = i; ui.sfx.play("move")
@@ -240,8 +246,9 @@ class Wild extends Panel_: ## a ball jumps out of the rough: stop the meter in t
 	var phase := "in" ## in, aim, fly, caught, fled
 	var back: Texture2D
 	var region := 1
-	const SKY := ["8fd8ff", "8fd8ff", "ffd0e4", "a0ecff", "ffc890", "2c1f5e"]
-	const LAND := ["9adb6a", "9adb6a", "ffe9c8", "f4dfa0", "e0ae70", "4a3a8e"]
+	const SKY := ["9ccfe8", "9ccfe8", "f4cfdc", "a4dcea", "f0c08c", "2c1f5e", "a8d4e0", "9fdcec", "b8c4d0"]
+	const LAND := ["7fb45a", "7fb45a", "f0dcb8", "e8d294", "cfa066", "4a3a8e", "74ac5c", "ecd79c", "86a86a"]
+	const TREE := ["meadow.tree", "meadow.tree", "snack.tree", "cove.tree", "dino.tree", "galaxy.tree", "club.tree", "beach.tree", "street.tree"]
 	func start() -> void: msg = "A wild %s rolled out of the rough!" % Look.BALLN[kind]; _aim()
 	func _aim() -> void: zone = randf_range(0.3, 0.86); m = 0.0; dir = 1.0
 	func tick(dt: float) -> void:
@@ -260,7 +267,7 @@ class Wild extends Panel_: ## a ball jumps out of the rough: stop the meter in t
 		var a := ui.area; var w := a.size.x; var h := ui.box().position.y - 2.0; var hy := floorf(h * 0.42); var o := ui.off.x; var W := ui.whole.size.x; ui.rect(Rect2(-o, -ui.off.y, W, hy + ui.off.y), Color(SKY[region])); ui.rect(Rect2(-o, hy, W, ui.whole.size.y - hy), Color(LAND[region]))
 		for i in 6: ui.rect(Rect2(-o, hy + 4 + i * i * 4, W, 1 + i), Color(LAND[region]).darkened(0.06))
 		var slide := maxf(0.0, 1.0 - stage / 0.6) if phase == "in" else 0.0; var c := Vector2(floorf(w * 0.7 + slide * w * 0.5), hy + 14.0); var me := Vector2(floorf(w * 0.26 - slide * w * 0.5), h - 34.0)
-		var nt := maxi(5, int(W / 52.0)); for i in nt: var n: String = ["meadow.tree", "meadow.tree", "snack.tree", "cove.tree", "dino.tree", "galaxy.tree"][region]; ui.prop(n, Vector2(floorf(W * (0.06 + i * 0.94 / (nt - 1))) - o, hy + 3.0 + (i % 2) * 3.0), 1.0)
+		var nt := maxi(5, int(W / 52.0)); for i in nt: ui.prop(TREE[region], Vector2(floorf(W * (0.06 + i * 0.94 / (nt - 1))) - o, hy + 3.0 + (i % 2) * 3.0), 1.0)
 		ui.oval(c + Vector2(0, 14), 44, 12, Color(LAND[region]).darkened(0.22)); ui.oval(me, 46, 12, Color(LAND[region]).darkened(0.22))
 		var hop := absf(sin(ui.t * 5.0)) * (10.0 if phase != "caught" else 0.0); var s := 4.0; var f := int(ui.t * 6.0) % 4
 		if phase == "fled": c.x += stage * 220.0; hop = absf(sin(stage * 14.0)) * 20.0
