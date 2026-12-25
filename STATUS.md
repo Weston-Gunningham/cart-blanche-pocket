@@ -2,7 +2,7 @@
 
 Third version: the game is now called Sports World. New are tennis, pickleball, beach volleyball, HORSE and bowling, a map 1.7 times as big, slightly more realistic graphics, and trees you can walk through but not drive through.
 
-**Not live yet.** The live game at https://cart-blanche-pocket.onrender.com is still the version of 2026-12-22 (commit `7f002eb`), until the owner says yes and `main` is pushed.
+**Live** at https://cart-blanche-pocket.onrender.com since 2026-12-25 (commit `b7ecc11`). Checked there: every file is the same as in the build, two players meet and talk in a room, and the title screen starts at phone size without errors.
 
 ## Checked in this version
 
