@@ -147,7 +147,7 @@ func _send_off(a: Athlete, d: Dictionary, yes: bool, t: float) -> void: th = d; 
 func ball_now() -> Vector3: var q: PackedVector3Array = th.way; var k := maxf(0.0, now - t0) * 60.0; var i := mini(int(k), q.size() - 1); return q[i].lerp(q[mini(i + 1, q.size() - 1)], minf(1.0, k - i))
 func _fly() -> void:
 	while ev_i < th.ev.size() and now >= t0 + th.ev[ev_i][0]:
-		var e: Array = th.ev[ev_i]; ev_i += 1; beep(e[1], e[2])
+		var e: Array = th.ev[ev_i]; ev_i += 1; knock(e[1], clampf(float(e[2]) * 1.3, 0.3, 1.0), 1.0, {"rim": 6.0, "board": 5.0, "swish": 8.0}.get(e[1], 0.0), 0.3 if e[1] == "swish" else 0.16)
 		if e[1] == "swish": g.scene.net_shake = 0.5; g.scene.puff(scr(Vector2.ZERO) - Vector2(0, RIM - 6.0), 8, [Color("ffd23f"), Color.WHITE], 50.0, 30.0, 2.0, 0.5)
 	if now > t0 + (th.made + 0.35 if th.made >= 0.0 else minf(th.end, _hopeless())): _landed()
 func _hopeless() -> float: ## a miss is over once it hits the floor
@@ -252,6 +252,8 @@ func _load(d: Dictionary) -> void:
 	else: _turn(now); if not setting: P[turn].at = spot
 # ---- the picture
 func song() -> String: return "street"
+func tint(a: Athlete) -> Color: return TINT[a.ix]
+func _high() -> float: return 0.8 ## clear of the hoop
 func _show(_dt: float) -> void:
 	var s = g.scene; var a := P[turn]; var b := Vector3.ZERO
 	for q in P: _body(q)
@@ -260,11 +262,12 @@ func _show(_dt: float) -> void:
 	else:
 		var side := 7.0 if a.w.dir != 3 else -7.0; var hold := Vector3(a.at.x + side, a.at.y + 1.0, 0.0); var beat := fmod(now, 0.42) / 0.42; hold.z = BALL + 11.0 * 4.0 * beat * (1.0 - beat)
 		if st == "aim": hold = Vector3(a.at.x + (2.0 if a.w.dir != 3 else -2.0), a.at.y + (-2.0 if a.w.dir == 0 else 1.0), lerpf(14.0, UP - 2.0, clampf(shown() * 1.6 if a == me else (now - st_t) * 1.4, 0.0, 1.0)))
-		elif beat < (now - was_t) / 0.42 and a.v.length() > 8.0: beep("dribble", 0.22)
+		elif beat < (now - was_t) / 0.42 and a.v.length() > 8.0: knock("dribble", 0.4)
 		var k := (now - toss_t) / 0.55; b = hold if k >= 1.0 else rest.lerp(hold, k) + Vector3(0, 0, 60.0 * k * (1.0 - k)) ## thrown over from where it lay
-	was_t = now; var q := scr(Vector2(b.x, b.y)); thing(q.y + (0.6 if st != "aim" or a.w.dir != 0 else -0.6), s.ball_at.bind("b.basket", q, maxf(0.0, b.z - BALL), now * 5.0 if st == "fly" else b.x * 0.1))
+	was_t = now; var q := scr(Vector2(b.x, b.y)); ball(q.y + (0.6 if st != "aim" or a.w.dir != 0 else -0.6), "b.basket", q, maxf(0.0, b.z - BALL), now * 5.0 if st == "fly" else b.x * 0.1, 5.6)
+	if st == "fly": var left := t0 + sqrt((RIM - UP + 1.11 * spot.length()) / 150.0) - now; if left > 0.0: thing(o.y + C.ringy + 90.0, s.circle.bind(scr(Vector2.ZERO) - Vector2(0, RIM), 11.0 + left * 17.0, Color(Scene.WHERE[Scene.TAKE if a == me else Scene.THEIRS], clampf(1.15 - left * 0.55, 0.35, 1.0)))) ## closes on the ring as the ball gets there, whether it goes in or not
 	if not setting and (st == "walk" or st == "aim"): s.rings.append([scr(spot), 9.0 + sin(now * 5.0), Color("ffd23f")])
-	if setting and st == "walk" and used.x < 900.0 and a == me: s.rings.append([scr(used), 18.0, Color(1, 0.4, 0.35, 0.6)])
+	if setting and st == "walk" and used.x < 900.0 and a == me: s.rings.append([scr(used), 18.0, Color(1, 0.48, 0.36, 0.85)]); lands(scr(used), 0.0, Scene.OUT)
 	if pulls(): thing(99999.0, _meter.bind(scr(a.at)))
 var was_t := 0.0
 func _meter(p: Vector2) -> void: ## how hard, right beside you: green goes in

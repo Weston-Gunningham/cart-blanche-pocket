@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://brii3esr4u7a6"
-path="res://.godot/imported/netcord.wav-a1f9f2c9a9c50093109433e6be0fa784.sample"
+uid="uid://druolhrsuio6c"
+path="res://.godot/imported/mesh.wav-38812e14ac29557f736871ce516363a7.sample"
 
 [deps]
 
-source_file="res://audio/netcord.wav"
-dest_files=["res://.godot/imported/netcord.wav-a1f9f2c9a9c50093109433e6be0fa784.sample"]
+source_file="res://audio/mesh.wav"
+dest_files=["res://.godot/imported/mesh.wav-38812e14ac29557f736871ce516363a7.sample"]
 
 [params]
 

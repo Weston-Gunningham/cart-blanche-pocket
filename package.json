@@ -14,6 +14,7 @@
     "test:sports": "node tests/side.mjs sports",
     "test:matches": "node tests/side.mjs matches",
     "test:pair": "node tests/pair.mjs",
+    "test:film": "node tests/film.mjs",
     "test:trees": "bash g.sh --headless --path project -s res://tests/trees.gd --",
     "test:rides": "bash g.sh --headless --path project -s res://tests/rides.gd --",
     "test:online": "node tests/online.mjs"

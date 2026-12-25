@@ -13,6 +13,8 @@ var shady := 1.0 ## how strong they are
 var busy_court := -1 ## the court a match is on: the match draws its own balls and pins
 var things: Array = [] ## what a match adds: [depth, callable]
 var rings: Array = [] ## and circles on the ground: [middle, size, colour]
+var cast: Array = [] ## and shadows: [middle, half its width, half its height, strength], see under
+var spots: Array = [] ## and where balls come down: [middle, seconds left, what it means to you, like TAKE]
 var part := {}
 var clock := 0.0
 var view := Rect2()
@@ -29,6 +31,7 @@ var names_off := false
 var room := Rect2() ## the room you are in, if any
 var ghost := Vector2(-999, -999) ## things covering this point turn see-through
 var L: Array = []
+var low: Array = [] ## the shadows of this picture
 var font: Font
 var px := 1.0 ## screen dots to one of ours; moving things sit on those, so they glide
 func snug(p: Vector2) -> Vector2: return (p * px).floor() / px
@@ -36,7 +39,7 @@ func setup(w: World) -> void:
 	world = w; font = load("res://art/font.fnt"); sky.material = w.sky; add_child(sky); sky.draw.connect(func(): sky.draw_rect(view.grow(4.0), Color.WHITE))
 	for i in w.info.names.size(): var p: Array = w.info.parts[i]; part[w.info.names[i]] = Rect2(p[0], p[1], p[2], p[3])
 func tick(dt: float) -> void:
-	net_shake = maxf(0.0, net_shake - dt * 0.55)
+	step = dt; net_shake = maxf(0.0, net_shake - dt * 0.55)
 	var i := fx.size() - 1
 	while i >= 0:
 		var f: Array = fx[i]; f[6] -= dt
@@ -54,13 +57,31 @@ func tick(dt: float) -> void:
 func puff(p: Vector2, n: int, c: Array, v := 40.0, up := 60.0, size := 2.0, life := 0.6) -> void:
 	for i in n: var a := randf() * TAU; fx.append([p.x, p.y, 2.0, cos(a) * v * randf(), sin(a) * v * randf() * 0.7, up * (0.4 + randf()), life * (0.6 + randf() * 0.7), c[i % c.size()], size])
 	if fx.size() > 260: fx = fx.slice(fx.size() - 260)
-func word(p: Vector2, s: String, c := Color.WHITE) -> void: texts.append([p.x, p.y, 1.2, s, c])
+func word(p: Vector2, s: String, c := Color.WHITE) -> void: word_n += 1; texts.append([p.x, p.y, 1.2, s, c, "w%d" % word_n])
+var word_n := 0
 func spr(n: String, base: Vector2, m := Color.WHITE, dy := 0.0) -> void: ## stands on its bottom middle
 	var r: Rect2 = part[n]; draw_texture_rect_region(props, Rect2(floorf(base.x - r.size.x / 2.0), floorf(base.y - r.size.y + 2.0 + dy), r.size.x, r.size.y), r, m)
 func mid(n: String, c: Vector2, m := Color.WHITE) -> void: var r: Rect2 = part[n]; draw_texture_rect_region(props, Rect2((c - r.size / 2.0).floor(), r.size), r, m)
 func tile(i: int, at: Vector2) -> void: draw_texture_rect_region(tiles, Rect2(at, Vector2(16, 16)), Rect2((i % 32) * 16, i / 32 * 16, 16, 16))
 # ---- circles are small stamps, made once and kept: fresh curves every frame are slow on phones
 static var stamps := {}
+static func _soft() -> Texture2D: ## a round shadow that fades at its edge. There is only this one, stretched to fit, so all shadows are drawn in one go
+	if stamps.has(0): return stamps[0]
+	var im := Image.create_empty(64, 64, false, Image.FORMAT_LA8)
+	for y in 64: for x in 64: im.set_pixel(x, y, Color(1, 1, 1, 1.0 - smoothstep(0.5, 1.0, Vector2(x - 31.5, y - 31.5).length() / 32.0)))
+	stamps[0] = ImageTexture.create_from_image(im); return stamps[0]
+static func _sign(n: int) -> Texture2D: ## small marks with a dark line around them: 1 a cross for out, 2 a sight for where it lands, 3 a dot
+	var key := -9000 - n
+	if stamps.has(key): return stamps[key]
+	var on := func(x: int, y: int) -> bool:
+		var a := absi(x); var b := absi(y); var m := maxi(a, b)
+		return m <= 4 and absi(a - b) <= (1 if m < 4 else 0) if n == 1 else (m <= 1 and a + b < 2 or mini(a, b) == 0 and m > 2 and m < 6 if n == 2 else a * a + b * b < 5)
+	var im := Image.create_empty(15, 15, false, Image.FORMAT_RGBA8)
+	for y in range(-7, 8): for x in range(-7, 8):
+		if on.call(x, y): im.set_pixel(x + 7, y + 7, Color.WHITE)
+		elif range(-1, 2).any(func(j): return range(-1, 2).any(func(i): return on.call(x + i, y + j))): im.set_pixel(x + 7, y + 7, INK)
+	stamps[key] = ImageTexture.create_from_image(im); return stamps[key]
+func mark(n: int, p: Vector2, c: Color) -> void: var k := 7.5 * (1.0 + (fat - 1.0) * 0.5); draw_texture_rect(_sign(n), Rect2(snug(p) - Vector2(k - 0.5, k - 0.5), Vector2(k, k) * 2.0), false, c)
 static func _stamp(w: int, h: int) -> Texture2D: ## a filled oval
 	var k := w * 1000 + h
 	if stamps.has(k): return stamps[k]
@@ -76,9 +97,22 @@ static func _hoop(r: int, w: int, span: int) -> Texture2D: ## part of a ring, st
 func disc(p: Vector2, r: float, c: Color) -> void: var n := clampi(roundi(r), 1, 200); draw_texture(_stamp(n, n), (p - Vector2(n, n)).floor(), c)
 func hoop(p: Vector2, r: float, from: float, to: float, c: Color, w := 1.0) -> void:
 	var n := clampi(roundi(r), 1, 200); var iw := maxi(1, int(w)); var span := clampi(roundi((to - from) / TAU * 48.0), 1, 48); var q := float(n + iw)
-	if span == 48: draw_texture(_hoop(n, iw, 48), (p - Vector2(q, q)).floor(), c)
+	if span == 48: draw_texture(_hoop(n, iw, 48), snug(p) - Vector2(q, q), c)
 	else: draw_set_transform(p.floor() + Vector2(0.5, 0.5), snappedf(from, PI / 16.0)); draw_texture(_hoop(n, iw, span), Vector2(-q - 0.5, -q - 0.5), c); draw_set_transform(Vector2.ZERO)
 func shade(p: Vector2, w: float, h: float, a := 0.3) -> void: var x := maxi(1, roundi(w)); var y := maxi(1, roundi(h)); draw_texture(_stamp(x, y), snug(p - Vector2(x, y)), Color(0.06, 0.06, 0.18, a))
+# ---- on the ground: shadows, circles, and where balls come down
+func under(to: Array, p: Vector2, w: float, z := 0.0, tilt := 0.5) -> void: ## the shadow of something round, straight below it: small and dark where it touches the ground, wide and pale when it is high up, but never gone
+	var k := sqrt(clampf(z / 80.0, 0.0, 1.0)); var r := w * (1.25 + k * 0.7); to.append([p + Vector2(0.8, 0.8), r, r * tilt, lerpf(0.5, 0.27, k)])
+	if z < 11.0: var t := 1.0 - z / 11.0; to.append([p + Vector2(0.4, 0.6), w * (0.75 + 0.3 * t), w * (0.75 + 0.3 * t) * tilt, 0.7 * t])
+func circle(p: Vector2, r: float, c: Color, w := 1.0) -> void: hoop(p, r, 0, TAU, Color(INK, 0.6 * c.a), w + 2.0); hoop(p, r, 0, TAU, c, w) ## a dark line on both sides, so it shows on sand as well as on asphalt
+enum { TAKE, THEIRS, OUT, HINT }
+const WHERE := [Color("ffe14d"), Color("d8ecff"), Color("ff7a5c"), Color(1, 1, 1, 0.7)]
+func _spot(p: Vector2, left: float, what: int) -> void: ## the outer ring closes on the inner one just as the ball gets there
+	var c: Color = WHERE[what]
+	if what == HINT: mark(2, p, Color(c, c.a * clampf(left * 5.0, 0.0, 1.0))); return
+	if what == OUT: mark(1, p, c)
+	else: circle(p, 6.0, c); mark(3, p, c)
+	if left > 0.02: circle(p, 6.0 + left * 17.0, Color(c, clampf(1.15 - left * 0.55, 0.35, 1.0)))
 var worn := {} ## walker -> [when, picture]
 func _worn(w: Walker) -> Texture2D:
 	var e: Array = worn.get(w, [])
@@ -86,10 +120,9 @@ func _worn(w: Walker) -> Texture2D:
 	return e[1]
 func _draw() -> void:
 	if world == null: return
-	L = []; var v := view.grow(8.0); sky.queue_redraw(); world.sky.set_shader_parameter("dark", 0.0 if room.size.x > 0.0 else 0.17 * shady)
+	L = []; low = cast.duplicate(); said = []; round_things = []; var v := view.grow(8.0); sky.queue_redraw(); world.sky.set_shader_parameter("dark", 0.0 if room.size.x > 0.0 else 0.17 * shady)
 	for i in world.info.courts.size(): _court(i, v)
 	for e in things: L.append([e[0], 4, e[1]])
-	for e in rings: hoop(e[0], e[1], 0, TAU, e[2], 1.0)
 	# scenery
 	for cy in range(int(v.position.y) >> 7, (int(v.end.y + 96.0) >> 7) + 1):
 		for cx in range(int(v.position.x - 60.0) >> 7, (int(v.end.x + 60.0) >> 7) + 1):
@@ -101,12 +134,15 @@ func _draw() -> void:
 		if v.intersects(Rect2(o, Vector2(hh.w, hh.h) * 16.0).grow(40.0)): _hole(i, hh, o)
 	for g in gifts: L.append([g.y * 16.0 + 15.0, 5, g])
 	for w: Walker in actors:
-		if not w.hidden and w.gone <= 0.0 and v.grow(30.0).has_point(w.pos): L.append([w.pos.y + (0.5 if w == me else 0.0), 1, w])
+		if not w.hidden and w.gone <= 0.0 and v.grow(30.0).has_point(w.pos): L.append([w.pos.y + (0.5 if w == me else 0.0), 1, w]); _feet(w)
 	for g in golfers:
 		if g.hole < 0 or g.ball == null: continue
 		var q: Vector2 = g.at()
-		if v.grow(30.0).has_point(q): L.append([q.y + 4.0 + (30.0 if g.ball.z > 9.0 else 0.0), 2, g])
+		if v.grow(30.0).has_point(q): L.append([q.y + 4.0 + (30.0 if g.ball.z > 9.0 else 0.0), 2, g]); _putted(g, q)
 	for f in fx: L.append([f[1] + 2.0, 3, f])
+	for e in rings: circle(e[0], e[1], e[2])
+	for e in spots: _spot(e[0], e[1], e[2])
+	for e in low: var h := Vector2(e[1], e[2]); draw_texture_rect(_soft(), Rect2(snug(e[0] - h), h * 2.0), false, Color(0.04, 0.04, 0.14, e[3]))
 	L.sort_custom(func(a, b): return a[0] < b[0])
 	for e in L:
 		match e[1]:
@@ -120,7 +156,8 @@ func _draw() -> void:
 	for m in marks:
 		var y: float = m[0].y - 6.0 - absf(sin(clock * 5.0)) * 4.0; draw_colored_polygon(PackedVector2Array([m[0] + Vector2(-6, y - m[0].y - 8), m[0] + Vector2(6, y - m[0].y - 8), m[0] + Vector2(0, y - m[0].y)]), INK); draw_colored_polygon(PackedVector2Array([m[0] + Vector2(-4, y - m[0].y - 7), m[0] + Vector2(4, y - m[0].y - 7), m[0] + Vector2(0, y - m[0].y - 2)]), m[1])
 	if room.size.x > 0.0: _yard(v)
-	for t in texts: label(Vector2(t[0], t[1]), t[3], t[4])
+	for t in texts: say(t[5], Vector2(t[0], t[1]), t[3], t[4])
+	_names()
 var yard := 0 ## whose grass is outside
 func _yard(v: Rect2) -> void: ## indoors you see the house cut open, standing in its garden
 	var g: Array = world.info.tiles.yard[yard]; var a := Vector2i((v.position / 16.0).floor()) - Vector2i(2, 1); var b := Vector2i((v.end / 16.0).ceil()) + Vector2i(2, 4); var r := Rect2i(room.position / 16.0, room.size / 16.0); var door := r.position.x + r.size.x / 2
@@ -140,9 +177,44 @@ func _yard(v: Rect2) -> void: ## indoors you see the house cut open, standing in
 			var n: String = kinds[h % kinds.size()]; var t: Rect2 = part[n]; var p := Vector2(x * 16.0 + 8.0 + h % 7 - 3.0, y * 16.0 + 14.0); var q := Rect2(p.x - t.size.x / 2.0, p.y - t.size.y, t.size.x, t.size.y); if q.intersects(keep) or q.intersects(lane): continue
 			prop_at(n, p)
 func prop_at(n: String, p: Vector2) -> void: var r: Rect2 = part[n]; draw_texture_rect_region(props, Rect2((p - Vector2(r.size.x / 2.0, r.size.y - 2.0)).floor(), r.size), r)
-func label(p: Vector2, s: String, c := Color.WHITE) -> void:
-	var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x; var q := snug(Vector2(p.x - floorf(w / 2.0), p.y))
-	for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(1, 1)]: draw_string(font, q + d, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, INK)
+# ---- names and words: they wait until everything is drawn, then find places where they don't cover each other
+var fat := 1.0 ## how much bigger names and small balls are drawn, for when a whole court is squeezed onto a phone that lies on its side
+const GROW := {"b.tennis": 0.45, "b.pickle": 0.45, "b.volley": 0.2} ## balls: how much of that they get
+func grown(n: String) -> float: return 1.0 + (fat - 1.0) * GROW.get(n, 0.0)
+var tints := {} ## walker -> the colour they have on the score card
+var clear := [] ## what lies over the world, like the score: [Rect2], in the world's places
+var keep := Rect2() ## and what a notch or the edge of the glass leaves of it
+var said: Array = [] ## what wants to be written: [who or what, middle, line, text, colour, how far down there is room under their feet, coloured square or not]
+var bubbles: Array = []
+var round_things: Array = [] ## the balls in this picture, for names to step aside
+var places := {} ## who or what -> [which place, how far that is from the first, how solid, when]
+var tags: Array = [] ## where names and words are now: [Rect2, text]
+func say(who, p: Vector2, s: String, c := Color.WHITE, feet := 0.0, dot = null) -> void: said.append([who, p, s if fat == 1.0 else s.trim_prefix("The "), c, feet, dot])
+func _names() -> void:
+	tags = []; var taken: Array = clear.duplicate(); taken.append_array(bubbles); bubbles = []; var inside := (keep if keep.size.x > 0.0 else view).grow(-1.0)
+	var new := func(who) -> bool: var e = places.get(who); return e == null or clock - float(e[3]) > 0.4 or clock < float(e[3])
+	said.sort_custom(func(a, b): var i: bool = new.call(a[0]); var j: bool = new.call(b[0]); return a[1].y > b[1].y or a[1].y == b[1].y and a[1].x < b[1].x if i == j else j) ## whoever stands in front keeps the place nearest to their head, and nobody makes room for a newcomer
+	for t in said:
+		var w := fat * (font.get_string_size(t[2], HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x + (7.0 if t[5] != null else 0.0)); var p: Vector2 = t[1]; if p.x < view.position.x - 6.0 or p.x > view.end.x + 6.0: continue
+		var x := clampf(p.x - floorf(w * 0.5), inside.position.x, maxf(inside.position.x, inside.end.x - w)); var fresh: bool = new.call(t[0]); var old: Array = places.get(t[0], [-1, 0.0, 1.0, -9.0]); var best := 0; var least := INF; var at := 0.0
+		var tall := 9.0 * fat; var up := 7.0 * fat; var ways := [0.0, -tall, -2.0 * tall, -3.0 * tall, -4.0 * tall]; if t[4] > 0.0: ways.append(t[4] + up - 7.0); ways.append(t[4] + up - 7.0 + tall)
+		for i in ways.size():
+			var r := Rect2(x - 1.0, p.y + ways[i] - up, w + 2.0, tall); var cost: float = [0.0, 10.0, 22.0, 34.0, 46.0, 16.0, 30.0][i] - (7.0 if i == old[0] and not fresh else 0.0)
+			for q: Rect2 in taken: var a := r.intersection(q).get_area(); if a > 0.0: cost += 60.0 + a
+			if r.position.y < inside.position.y or r.end.y > inside.end.y: cost += 200.0
+			if cost < least: least = cost; best = i; at = ways[i]
+		var over: bool = not fresh and old[0] >= 0 and (best > 4) != (old[0] > 4); var off: float = at if fresh or over else lerpf(old[1], at, 1.0 - exp(-step * 26.0)); if absf(off - at) < 0.3: off = at ## from above their head to under their feet it does not slide across them, but fades in
+		var box := Rect2(x - 1.0, p.y + off - up, w + 2.0, tall); if off != at and tags.any(func(q): return box.intersects(q[0])): off = at; over = true; box.position.y = p.y + at - up ## it would slide across another name
+		taken.append(Rect2(x - 1.0, p.y + at - up, w + 2.0, tall)); var thin := round_things.any(func(b): return box.grow(4.0).has_point(b)); var solid := move_toward(1.0 if fresh else (0.0 if over else float(old[2])), 0.4 if thin else 1.0, step * 6.0)
+		places[t[0]] = [best, off, solid, clock]; if clear.any(func(q): return q.intersects(box)) or box.position.y < view.position.y or box.end.y > view.end.y: continue ## they stand behind the score or at the very edge themselves
+		if tags.any(func(q): return box.grow(-0.6).intersects(q[0])): places[t[0]][2] = 0.0; continue ## no room at all: better no name for a moment than two on top of each other
+		tags.append([box, t[2]]); var q := Vector2(x, p.y + off); if fat > 1.0: draw_set_transform(snug(q), 0.0, Vector2(fat, fat)); q = Vector2.ZERO
+		if t[5] != null: var s := snug(q); draw_rect(Rect2(s + Vector2(-1, -6), Vector2(7, 7)), Color(INK, solid)); draw_rect(Rect2(s + Vector2(0, -5), Vector2(5, 5)), Color(t[5], solid)); q.x += 7.0
+		_text(q, t[2], Color(t[3], t[3].a * solid)); if fat > 1.0: draw_set_transform(Vector2.ZERO)
+	if places.size() > 60: for k in places.keys(): if clock - float(places[k][3]) > 2.0: places.erase(k)
+var step := 0.016
+func _text(p: Vector2, s: String, c: Color) -> void:
+	var q := snug(p); for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(1, 1)]: draw_string(font, q + d, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(INK, c.a))
 	draw_string(font, q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, c)
 const KIND := ["tennis", "pickle", "volley", "hoops", "bowl"]
 func _court(i: int, v: Rect2) -> void: ## a playing surface with its net, hoop or pins
@@ -153,17 +225,18 @@ func _court(i: int, v: Rect2) -> void: ## a playing surface with its net, hoop o
 		"tennis", "pickle", "volley": var y := o.y + z.y * 0.5; L.append([y, 4, flat_top.bind("net." + n, Vector2(x, y + 4.0))])
 		"hoops":
 			var y: float = o.y + world.info.court.hoops.ringy; L.append([y - 18.0, 4, flat_top.bind("hoop.back", Vector2(x, y - 17.0))]); L.append([y - 4.0, 4, _ring.bind("hoop.far", Vector2(x, y))]); L.append([y + 5.0, 4, _ring.bind("hoop.near", Vector2(x, y))])
-			if i != busy_court: L.append([y + 60.0, 4, ball_at.bind("b.basket", Vector2(x + 44.0, y + 60.0), 0.0, 0.0)])
+			if i != busy_court: L.append([y + 60.0, 4, ball_at.bind("b.basket", Vector2(x + 44.0, y + 60.0), 0.0, 0.0)]); under(low, Vector2(x + 44.0, y + 60.0), 5.4)
 		"bowl":
 			if i == busy_court: return
-			for l in 4: for k in 10: var q := o + Bowl.spot(l, k); L.append([q.y, 4, pin.bind(q, 0, 0.0)])
+			for l in 4: for k in 10: var q := o + Bowl.spot(l, k); L.append([q.y, 4, pin.bind(q, 0, 0.0)]); foot(low, q)
 func flat_top(n: String, base: Vector2) -> void: var r: Rect2 = part[n]; draw_texture_rect_region(props, Rect2(floorf(base.x - r.size.x * 0.5), floorf(base.y - r.size.y), r.size.x, r.size.y), r) ## base: the middle of its lowest row
 var net_shake := 0.0 ## the ring's net after a ball drops through
 func _ring(n: String, p: Vector2) -> void: var r: Rect2 = part[n]; var s := sin(net_shake * 40.0) * net_shake * 3.0 if n == "hoop.near" else 0.0; draw_texture_rect_region(props, Rect2(floorf(p.x - 14.0), floorf(p.y - float(world.info.court.hoops.rim) - 6.0), 28, 24.0 + s), r)
 func pin(p: Vector2, f: int, z: float) -> void: var r: Rect2 = part["pins"]; draw_texture_rect_region(props, Rect2(snug(p - Vector2(12, 21 if f == 0 else 13) - Vector2(0, z)), Vector2(24, 24)), Rect2(r.position + Vector2(f % 8 * 24, 0), Vector2(24, 24)))
-func ball_at(n: String, p: Vector2, z: float, roll: float, dark := 0.32) -> void: ## a match ball: p on the ground, z above it
-	var r: Rect2 = part[n]; var d := r.size.y; if dark > 0.0: shade(p, d * 0.42 * (1.0 - minf(0.4, z / 260.0)), d * 0.22, dark * (1.0 - minf(0.6, z / 200.0)))
-	draw_texture_rect_region(props, Rect2(snug(p - Vector2(d * 0.5, d - 1.0 + z)), Vector2(d, d)), Rect2(r.position + Vector2(posmod(int(roll), 4) * d, 0), Vector2(d, d)))
+func foot(to: Array, p: Vector2, z := 0.0) -> void: to.append([p + Vector2(0.5, 0.0), 4.6 + z * 0.05, 2.3 + z * 0.02, 0.62 - minf(0.36, z * 0.02)]) ## the shadow of a pin
+func ball_at(n: String, p: Vector2, z: float, roll: float) -> void: ## a match ball: p on the ground, z above it. Its shadow is in cast
+	var r: Rect2 = part[n]; var d := r.size.y; var e := d * grown(n); round_things.append(p - Vector2(0, e * 0.5 - 1.0 + z))
+	draw_texture_rect_region(props, Rect2(snug(p - Vector2(e * 0.5, e - 1.0 + z)), Vector2(e, e)), Rect2(r.position + Vector2(posmod(int(roll), 4) * d, 0), Vector2(d, d)))
 func racket(w: Walker, up: float) -> void:
 	var d := 0 if w.dir == 2 else (1 if w.dir == 0 else 2); var high := w.frame == 12 or w.frame == 13; var h: Vector2 = [Vector2(-6, -10), Vector2(6, -10), Vector2(4 if w.dir == 1 else -4, -9)][d]
 	if high: h = Vector2(-7 if d == 0 else 7, -17)
@@ -174,19 +247,23 @@ func _prop(p: Array) -> void:
 	if s[3] > 26 and p[2] > ghost.y + 2.0 and r.grow(-3.0).intersects(Rect2(ghost - Vector2(5, 20), Vector2(10, 18))): a = 0.4
 	draw_texture_rect_region(props, r, Rect2(s[0], s[1], s[2], s[3]), Color(1, 1, 1, a))
 # ---- people
+func _whirl(w: Walker) -> float: return 0.0 if w.spin <= 0.0 else ((0.9 - w.spin) * 420.0 if w.spin_up else w.spin * 420.0)
+func _feet(w: Walker) -> void: ## their shadow, or their cart's
+	var z := w.lift() + _whirl(w) + w.rise; if z > 170.0: return
+	if not w.riding or w.free_pos != null: under(low, w.pos - Vector2(0, 1), 6.2, z, 0.44); return
+	var n := mini(w.mates.filter(func(m): return m.seated).size(), 1); under(low, w.pos - Vector2(0, 3), 14.0 + n * 2.0, z, 0.42)
 func _walker(w: Walker) -> void:
-	var p := snug(w.pos); var up := w.lift(); var spin_y := 0.0; var air := w.p < 1.0 and w.hop > 0.0
-	if w.spin > 0.0: spin_y = (0.9 - w.spin) * 420.0 if w.spin_up else w.spin * 420.0
+	var p := snug(w.pos); var up := w.lift(); var spin_y := _whirl(w); var air := w.p < 1.0 and w.hop > 0.0
 	if w.spin > 0.0 and spin_y > 170.0: return
 	if w.poof > 0.0: _poof(p, w.poof)
 	up = snappedf(up + spin_y + w.rise, 1.0 / px)
 	var crew: Array = [w]; var top := 27.0
 	if w.riding and w.free_pos == null:
 		for m: Walker in w.mates: if m.seated: crew.append(m)
-		var n2 := mini(crew.size() - 1, 1); var z := Vector2(Look.CELL[n2]); var b := Vector2(Look.BASE[n2]); top = [0.0, 50.0, 54.0, 74.0, 76.0][mini(crew.size(), 4)]; shade(p + Vector2(0, -3), 14.0 + n2 * 2.0, 6.0 + n2); var f := int(clock * (6.0 + w.rush * 0.05)) % 2 if w.rolling or w.p < 1.0 else 0; draw_texture_rect_region(Look.cart(w.look, Look.side(w.head), crew[1].look if n2 > 0 else {}), Rect2(p - b - Vector2(0, 3.0 + up), z), Rect2(Vector2(f * z.x, 0), z))
+		var n2 := mini(crew.size() - 1, 1); var z := Vector2(Look.CELL[n2]); var b := Vector2(Look.BASE[n2]); top = [0.0, 50.0, 54.0, 74.0, 76.0][mini(crew.size(), 4)]; var f := int(clock * (6.0 + w.rush * 0.05)) % 2 if w.rolling or w.p < 1.0 else 0; draw_texture_rect_region(Look.cart(w.look, Look.side(w.head), crew[1].look if n2 > 0 else {}), Rect2(p - b - Vector2(0, 3.0 + up), z), Rect2(Vector2(f * z.x, 0), z))
 		if crew.size() > 2: _roof(crew.slice(2), p - Vector2(0, 40.0 + up + f), Look.side(w.head) * PI / 8)
 	else:
-		shade(p + Vector2(0, -1), 6.0, 2.6); var t := _worn(w); var d := 0 if w.dir == 2 else (1 if w.dir == 0 else 2); var k := fmod(w.gait, 1.0); var f := d * 2 + (1 if air or w.rolling and k > 0.2 and k < 0.75 else 0)
+		var t := _worn(w); var d := 0 if w.dir == 2 else (1 if w.dir == 0 else 2); var k := fmod(w.gait, 1.0); var f := d * 2 + (1 if air or w.rolling and k > 0.2 and k < 0.75 else 0)
 		if w.pose >= 0: f = 6 + d
 		if w.frame >= 0: f = w.frame
 		var r := Rect2(p.x - 8.0, p.y - 23.0 - up, 16, 24); var flip := w.dir == 1 or (d < 2 and w.rolling and int(w.gait) % 2 == 1)
@@ -205,8 +282,8 @@ func _walker(w: Walker) -> void:
 				if u == 3: tile(int(world.info.tiles.rough[g]), Vector2(tx, ty) * 16.0)
 				elif world.over(tx, ty) == int(world.info.tiles.hedge[g][0]): tile(int(world.info.tiles.hedge[g][1]), Vector2(tx, ty) * 16.0) ## up to the waist in leaves
 	var moods := crew.filter(func(m): return m.mood_t > 0.0); var n := ", ".join(crew.filter(func(m): return m != me and m.name != "").map(func(m): return m.name))
-	for i in moods.size(): _mood(p + Vector2((i - (moods.size() - 1) * 0.5) * 15.0, -top - up), moods[i].mood, moods[i].mood_t)
-	if n != "" and w.spin <= 0.0 and not (names_off and w.pose >= 0): label(p - Vector2(0, top + up + (12.0 if not moods.is_empty() else 0.0)), n)
+	for i in moods.size(): var q := p + Vector2((i - (moods.size() - 1) * 0.5) * 15.0, -top - up); _mood(q, moods[i].mood, moods[i].mood_t); bubbles.append(Rect2(q + Vector2(-6, -10), Vector2(13, 13)))
+	if n != "" and w.spin <= 0.0 and not (names_off and w.pose >= 0): var hat := top + up + (12.0 if not moods.is_empty() else 0.0); say(w, p - Vector2(0, hat), n, Color.WHITE, hat + 11.0, tints.get(w))
 func _roof(who: Array, o: Vector2, a: float) -> void: ## when the seats are full, sit on top
 	var c := cos(a); var s := sin(a); var d := 2 if absf(s) < 0.5 else (0 if s > 0.0 else 1); var L2: Array = []
 	for i in who.size(): var q: Vector2 = Vector2(-3, 0) if who.size() == 1 else [Vector2(1, -6), Vector2(-7, 6)][i % 2]; L2.append([(q.x * s + q.y * c) * 0.45, q.x * c - q.y * s, who[i]])
@@ -227,8 +304,17 @@ func _ball(g) -> void:
 	if b.st == Ball.HELD and (b.how == "pipe" or b.how == "portal"): return
 	var z := b.z; var q := p
 	if b.st == Ball.HELD and b.how == "loop": var k := 1.0 - b.hold / b.hold_t; q = Vector2(world.pos[g.hole]) * 16.0 + Vector2(b.hx, b.hy) + Vector2(sin(k * TAU) * 14.0, 0); z = 24.0 - cos(k * TAU) * 22.0
-	shade(p + Vector2(0, 3), 5.0, 2.6, 0.35); var f := int(g.roll / 5.0) % 4; draw_texture_rect_region(balls, Rect2(snug(q - Vector2(6.0, 7.0 + z)), Vector2(12, 12)), Rect2(f * 12, int(g.look.ball) * 12, 12, 12))
-	if g.tag >= 0 and b.st == Ball.REST: hoop(p + Vector2(0, 1), 8.0 + sin(clock * 4.0) * 0.8, 0, TAU, COLS[g.tag % 4], 1.0)
+	round_things.append(q - Vector2(0, 1.0 + z)); var f := int(g.roll / 5.0) % 4; draw_texture_rect_region(balls, Rect2(snug(q - Vector2(6.0, 7.0 + z)), Vector2(12, 12)), Rect2(f * 12, int(g.look.ball) * 12, 12, 12))
+func _putted(g, p: Vector2) -> void: ## what lies on the ground around a golf ball: its shadow, whose it is, and where it comes down
+	var b: Ball = g.ball
+	if b.st == Ball.CUP or b.st == Ball.SPLASH or b.st == Ball.OUT or b.st == Ball.HELD and (b.how == "pipe" or b.how == "portal"): return
+	under(low, p + Vector2(0, 3.2), 5.4, b.z, 0.55)
+	if b.st == Ball.REST:
+		if g.tag >= 0: circle(p + Vector2(0, 1), 8.0 + sin(clock * 4.0) * 0.8, COLS[g.tag % 4])
+	elif b.st == Ball.HELD and b.how != "loop": _spot(p + Vector2(b.ex - b.x, b.ey - b.y), b.hold, TAKE if g.walker == me else THEIRS)
+	elif b.st == Ball.ROLL and (b.z > 5.0 or b.vz > 40.0): 
+		var hh := world.holes[g.hole]; var left := (b.vz + sqrt(b.vz * b.vz + 2.0 * hh.grav * b.z)) / hh.grav; var on := Vector2(b.vx, b.vy) * left; if left < 0.12: return
+		_spot(p + on, left, OUT if hh.at(b.x + on.x, b.y + on.y) in [Hole.VOID, Hole.WATER, Hole.LAVA, Hole.PIT] else (TAKE if g.walker == me else THEIRS)) ## as long as nothing is in the way
 func _aim() -> void:
 	var b: Vector2 = aim.pos; var u := Vector2(cos(aim.ang), sin(aim.ang)); var n := 4 + int(aim.pow * 7.0); var o := fmod(clock * 14.0, 8.0)
 	for i in n: var q := b + u * (11.0 + i * 8.0 + o); var s := 2.0 if i < n - 1 else 3.0; draw_rect(Rect2((q - Vector2(s, s) / 2.0 - Vector2.ONE).floor(), Vector2(s + 2, s + 2)), Color(INK, 0.8)); draw_rect(Rect2((q - Vector2(s, s) / 2.0).floor(), Vector2(s, s)), Color.WHITE.lerp(Color("ff5040"), aim.pow))
@@ -306,8 +392,7 @@ func _portal(p: Vector2, c: Color, t: float) -> void:
 	shade(p, 11.0, 9.0, 0.6); disc(p, 8.0, Color("120a28"))
 	for k in 4: var s := t * (4.0 + k) + k * 1.7; hoop(p, 9.0 - k * 2.0, s, s + 3.6, c.lerp(Color.WHITE, k * 0.2), 2.0)
 func _target(p: Vector2, t: float) -> void:
-	for k in 2: hoop(p, 6.0 + k * 5.0 + sin(t * 4.0) * 1.0, 0, TAU, Color(1, 1, 1, 0.55 - k * 0.2), 1.0)
-	draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color("e2443b"))
+	circle(p, 11.0 + sin(t * 4.0), Color(1, 1, 1, 0.5)); mark(2, p, Color(1, 0.62, 0.55, 0.9))
 func _gey(ob: HObj, a: Vector2, o: Vector2, t: float) -> void:
 	var live := ob.live(t); var k := HObj.frac(t / ob.per + ob.ph)
 	if ob.has_b: _target(o + ob.b, t)

@@ -74,7 +74,8 @@ npm run build
 | `npm test` | The server and online rooms | 1 second |
 | `npm run test:sports` | Plays every other sport against all four levels with a pretend thumb and says how often it wins | 1 minute |
 | `npm run test:matches` | Fifty whole matches between two, three or four linked copies on an uneven connection. Phones drop out, come back, sleep, stall, leave and talk nonsense | 15 to 25 minutes |
-| `npm run test:pair` | Two separate copies, each with its own clock, play the end of a match in every sport. Add `-- 3` for three copies or the name of a sport. Needs `npm start` running | 5 minutes |
+| `npm run test:pair` | Two separate copies, each with its own clock, play the end of a match in every sport. Compares results, landing places and the sounds each one hears. Add `-- 3` for three copies or the name of a sport. Needs `npm start` running | 5 minutes |
+| `npm run test:film` | Records all six sports with Godot's Movie Maker at phone size and measures how well balls and names can be seen, whether landing marks are right, and whether sounds and the quieter music come at the right moment. Films land in `shots/`. `SIZE=1013x468` for a phone on its side, `COPIES=1` with little memory. Opens windows off screen, so it needs a computer with a display | 5 minutes |
 | `npm run test:trees` | Sixty belts of trees all over the map: through on foot, never in a cart | 45 seconds |
 | `npm run test:rides` | Four copies in one, getting in and out of each other's carts. Add `-- seats`, `-- trouble` or `-- golf` for one part | 1 minute, or 20 seconds a part |
 | `node tests/friend.mjs <room> [how many]` | Pretend friends who climb into the room owner's cart, to look at a full one | A minute |

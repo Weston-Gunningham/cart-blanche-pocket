@@ -1,10 +1,39 @@
 # Status | 2026-12-25
 
-Third version: the game is now called Sports World. New are tennis, pickleball, beach volleyball, HORSE and bowling, a map 1.7 times as big, slightly more realistic graphics, and trees you can walk through but not drive through.
+Fourth version: all six sports polished. Balls with a dark outline and a pale rim, shadows that follow the height, marks where a ball lands, names that keep out of each other's way, a sound of its own for every material, and music that steps back for the hits that matter.
 
-**Live** at https://cart-blanche-pocket.onrender.com since 2026-12-25 (commit `b7ecc11`). Checked there: every file is the same as in the build, two players meet and talk in a room, and the title screen starts at phone size without errors.
+**Not live yet.** The live game at https://cart-blanche-pocket.onrender.com is still the third version (commit `b7ecc11`). This one goes there when `main` is pushed, and that waits for the owner's yes.
 
 ## Checked in this version
+
+Godot's Movie Maker filmed 20 seconds of every sport as a phone sees it (`npm run test:film`), before and after, and measured each picture.
+
+| Upright, 468 x 1013 | Golf | Tennis | Pickleball | Volleyball | HORSE | Bowling |
+|---|---|---|---|---|---|---|
+| Edge of the ball against the ground, before | 3.96 | 3.08 | 2.42 | 5.52 | 3.80 | 5.15 |
+| after | 4.00 | 4.15 | 4.45 | 9.26 | 4.70 | 6.43 |
+| Looks with names on top of each other, before | 187 of 188 | 0 | 10 of 196 | 2 | 2 | 0 |
+| after | 0 of 154 | 0 | 1 of 196, by 1 % | 0 | 0 | 0 |
+| Looks with a name partly off the screen, after | 0 | 0 | 0 | 0 | 0 | 0 (57 before) |
+
+The numbers for edges are contrast ratios: 1 is invisible, 3 is what signs and buttons should have. The golf ball was fine before and has hardly changed. Sideways (1013 x 468) gives nearly the same: edges 3.92 to 8.44, one look in pickleball and one in HORSE with names touching by 2 % or less.
+
+| What | Result |
+|---|---|
+| Landing marks against where the ball lands | On the spot in every landing filmed. The ring closes within 33 ms |
+| Sound against picture | Knocks are heard 0 to 12 ms after their frame as a rule. Quiet ones, like a dribble while walking, pins under the crash or rivals on other lanes, are too soft for the test to find |
+| Music | Steps back 6.5 to 9 dB and is back within a second |
+| The five other sports on an uneven connection (`npm run test:matches`) | 49 of 50 in one go. The other one, HORSE with a friend who comes back late, failed because the test looked at the friend's name too early. Test corrected, then 4 of 4 |
+| Between separate programs through the real server (`npm run test:pair`) | Same result in all five. Knocks 1 to 37 ms apart as a rule, 434 at most. 4 of 158 were on one phone only, or too far apart to match. Landing marks at most 0.02 dots apart, never in here and out there |
+| All 90 golf holes (`npm run test:play`) | All finished, after a fix. See below |
+| Golf online, two real copies | Same scorecards after three holes |
+| Rides, trees, server | 148 of 148, 60 of 60, 6 of 6 |
+| Rivals (`npm run test:sports`) | Same order as in the table below. A smaller sample this time |
+| Speed in the browser | As fast as the third version side by side on the same busy computer: walking 6 ms (7 before), tennis 7 to 8 (8), volleyball 8 (8), HORSE 7 (9), bowling 11 (11) |
+
+Bug found by the golf test, older than this version: whoever stood on their ball's square, but at its far edge, got no reaction from "To my ball". Fixed: 5 of 126 places before, none after.
+
+## Checked in the third version
 
 | What | Result |
 |---|---|

@@ -17,6 +17,8 @@ class Lane:
 	var way: Array = [0.0, 0.0, 135.0, 0.0] ## this throw: across, turned, speed, curve
 	var told := -1 ## the pins that fell, from the phone that bowled
 	var fresh := true ## a new set of pins came down
+	var crash := false ## has the ball met a pin yet?
+	var cleared := 0 ## how far the machine is, for its sounds
 	var wait := 0.0
 var lane: Array[Lane] = []
 var grip := "" ## what the thumb is doing: step or aim
@@ -40,9 +42,12 @@ func _tick(dt: float) -> void:
 		var L := lane[i]; var a := P[i]
 		match L.st:
 			"aim": _aiming(i, L, a, dt)
-			"run": if now >= L.t: L.rack.set_up(L.missing); L.rack.roll(L.way[0], L.way[1], L.way[2], L.way[3]); L.st = "roll"; beep("roll", 0.7 if a == me else 0.25)
+			"run": if now >= L.t: L.rack.set_up(L.missing); L.rack.roll(L.way[0], L.way[1], L.way[2], L.way[3]); L.st = "roll"; L.crash = false; L.cleared = 0; var near := 1.0 if a == me else 0.3; knock("laid", 0.75 * near, 1.0, 4.0 if a == me else 0.0); beep("roll", near, float(L.way[2]) / 135.0)
 			"roll": _rolling(i, L, a)
-			"sweep": if now > L.t + (1.15 if L.fresh else 0.85): L.st = "aim" if L.frame < opt.n else "done"; L.t = now; L.wait = now + rnd.randf_range(0.6, 1.8)
+			"sweep":
+				if L.cleared == 0 and now > L.t + 0.22: L.cleared = 1; beep("sweeper", 1.0 if a == me else 0.35)
+				if L.cleared == 1 and L.fresh and now > L.t + 0.97: L.cleared = 2; knock("rack", 1.0 if a == me else 0.35)
+				if now > L.t + (1.15 if L.fresh else 0.85): L.st = "aim" if L.frame < opt.n else "done"; L.t = now; L.wait = now + rnd.randf_range(0.6, 1.8)
 		var goal := Vector2(L.x - 6.0, 324.0 if L.st == "aim" or L.st == "sweep" and now > L.t + 0.5 or L.st == "done" else 303.0); var was := a.at; a.at = a.at.move_toward(goal, dt * (58.0 if L.st == "run" else 46.0)); step(a, a.at - was, dt)
 	_settle()
 func _aiming(i: int, L: Lane, a: Athlete, dt: float) -> void:
@@ -62,8 +67,10 @@ func _rolling(i: int, L: Lane, a: Athlete) -> void:
 	var r := L.rack; var mine := a == me; var m := 0
 	while r.t < now - L.t and not r.over and m < 900: r.step(); m += 1
 	for e in r.ev:
-		if e[0] == "gutter": beep("gutter", 0.8 if mine else 0.3)
-		elif now > L.wait: L.wait = now + 0.05; beep("pins", e[1] * (1.0 if mine else 0.35), rnd.randf_range(0.92, 1.1))
+		if e[0] == "gutter": knock("gutter", 1.0 if mine else 0.3, 1.0, 6.0 if mine else 0.0, 0.3)
+		elif not L.crash: ## the ball meets the pins: a crash if it is a good hit on many, a knock if there are only a few
+			L.crash = true; L.wait = now + 0.05; var many: bool = bits(1023 ^ L.missing) > 3 and e[1] > 0.5; knock("crash" if many else "pin1", (0.48 + 0.34 * float(e[1]) if many else 0.95) * (1.0 if mine else 0.3), 1.0, 9.0 if mine else 0.0, 0.4 if many else 0.16)
+		elif now > L.wait: L.wait = now + 0.045; knock("pin%d" % randi_range(1, 3), clampf(float(e[1]) * 1.2, 0.3, 1.0) * (0.8 if mine else 0.25), randf_range(0.94, 1.08))
 	r.ev = []
 	if not r.over: return
 	if runs(a): var d := r.down(); tell({"a": "r", "i": i, "u": L.balls.size(), "d": d}); _count(i, d)
@@ -195,7 +202,7 @@ func song() -> String: return "bowl"
 func _show(_dt: float) -> void:
 	for i in P.size(): _lane(i)
 	for l in 4: ## lanes nobody is using
-		if not range(P.size()).any(func(i): return MID[i] == [32.0, 96.0, 176.0, 240.0][l]): for k in 10: var q := o + spot(l, k); thing(q.y, g.scene.pin.bind(q, 0, 0.0))
+		if not range(P.size()).any(func(i): return MID[i] == [32.0, 96.0, 176.0, 240.0][l]): for k in 10: var q := o + spot(l, k); thing(q.y, g.scene.pin.bind(q, 0, 0.0)); g.scene.foot(g.scene.cast, q)
 func _lane(i: int) -> void:
 	var s = g.scene; var L := lane[i]; var a := P[i]; var r := L.rack; var w := a.w; var k := now - L.t; seat(a, scr(i, a.at), 0); w.frame = -1; w.mirror = false; w.rise = 0.0
 	if L.st == "run" and k > -0.18 or L.st == "roll" and k < 0.35: w.frame = 13
@@ -205,29 +212,30 @@ func _lane(i: int) -> void:
 	var bar := 999.0; var drop := 0.0; var show_new := L.st == "aim" or L.st == "run" or L.st == "done"
 	if L.st == "sweep": bar = 74.0 - (k - 0.25) / 0.4 * 66.0 if k > 0.25 else 74.0; show_new = k > 0.72; drop = 34.0 * pow(maxf(0.0, 1.0 - (k - 0.72) / 0.28), 2.0)
 	if show_new:
-		for q in 10: if L.missing >> q & 1 == 0: var p := scr(i, Rack.home(q)); thing(p.y, s.pin.bind(p, 0, drop if L.fresh else 0.0))
+		for q in 10: if L.missing >> q & 1 == 0: var p := scr(i, Rack.home(q)); var z := drop if L.fresh else 0.0; thing(p.y, s.pin.bind(p, 0, z)); s.foot(s.cast, p, z)
 	else:
 		for q in 10:
 			if r.gone >> q & 1 == 1 or r.at[q].y < 2.0 or r.fell[q] >= 0.0 and r.at[q].y > bar: continue
 			var p := scr(i, r.at[q]); var f := 0; var z := 0.0
 			if r.fell[q] >= 0.0: var v := r.v[q] if r.v[q] != Vector2.ZERO else Vector2(1 if q % 2 == 0 else -1, -0.6); f = posmod(roundi(atan2(v.x, -v.y) / (PI / 4.0)), 8); f = 8 if f == 0 else f; z = 10.0 * maxf(0.0, sin(minf(1.0, r.fell[q] / 0.4) * PI))
-			thing(p.y, s.pin.bind(p, f, z))
+			thing(p.y, s.pin.bind(p, f, z)); s.foot(s.cast, p, z)
 	if L.st == "sweep" and k > 0.2 and k < 0.72: var p := scr(i, Vector2(0, maxf(8.0, bar))); thing(p.y + 3.0, _bar.bind(p))
 	## the ball
-	var ball := "b.bowl%d" % a.ix
-	if L.st == "roll" and r.b.y > 4.0: var p := scr(i, r.b); thing(p.y + 1.0, s.ball_at.bind(ball, p, -2.0 if r.in_gutter else 0.0, r.rolled * 0.16))
-	elif L.st == "run": var p := scr(i, Vector2(L.x, a.at.y - 4.0)); thing(p.y + 2.0, s.ball_at.bind(ball, p, 5.0 + 5.0 * absf(k) / 0.4, 0.0))
-	elif L.st == "aim": var p := scr(i, Vector2(L.x, a.at.y - 1.0)); thing(p.y + 1.0, s.ball_at.bind(ball, p, 11.0, 0.0))
+	var skin := "b.bowl%d" % a.ix
+	if L.st == "roll" and r.b.y > 4.0: var p := scr(i, r.b); ball(p.y + 1.0, skin, p, -2.0 if r.in_gutter else 0.0, r.rolled * 0.16, 6.2)
+	elif L.st == "run": var p := scr(i, Vector2(L.x, a.at.y - 4.0)); ball(p.y + 2.0, skin, p, 5.0 + 5.0 * absf(k) / 0.4, 0.0, 6.2)
+	elif L.st == "aim": var p := scr(i, Vector2(L.x, a.at.y - 1.0)); ball(p.y + 1.0, skin, p, 11.0, 0.0, 5.0)
 	if a == me and _mine() and not robot: thing(o.y + 1.0, _line)
 func _bar(p: Vector2) -> void: g.scene.draw_rect(Rect2(p.x - 30.0, floorf(p.y) - 9.0, 60, 9), Color("2a2f4a")); g.scene.draw_rect(Rect2(p.x - 30.0, floorf(p.y) - 9.0, 60, 2), Color("8f9ac0")); g.scene.draw_rect(Rect2(p.x - 30.0, floorf(p.y) - 3.0, 60, 1), Color("d9574a"))
 func _line() -> void: ## where the ball will go, as far as you can judge
 	var L := lane[me.ix]; var on := grip == "aim" or charge; var turn := aim() if on else 0.0; var p := Vector2(L.x, 290.0); var v := Vector2(sin(turn), -cos(turn)) * (pace() if on else 135.0); var run := 0.0; var next := 0.0; var far := 150.0 if on else 60.0
 	while run < far: ## the same bend as in rack.gd
-		if run >= next: var k := 1.0 - run / far; g.scene.disc(scr(me.ix, p), 2.0 if on else 1.5, Color(1, 1, 1, 0.25 + 0.65 * k) if on else Color(1, 1, 1, 0.5 * k)); next += 11.0
+		if run >= next: g.scene.mark(3, scr(me.ix, p), Color(1, 1, 1, 0.95 if on else 0.7 - 0.45 * run / far)); next += 11.0
 		if run > 105.0: v.x += curve * 24.0 * 0.02
 		p += v * 0.02; run += v.length() * 0.02
-	if on: g.scene.label(scr(me.ix, Vector2(0, 342)), "%d mph" % roundi(pace() / 8.4), Color("ffd23f"))
+	if on: g.scene.mark(2, scr(me.ix, p), Scene.WHERE[Scene.TAKE]); g.scene.say("mph", scr(me.ix, Vector2(0, 342)), "%d mph" % roundi(pace() / 8.4), Color("ffd23f"))
 const SHOW := [Color("6f93ee"), Color("ee6a62"), Color("a884e6"), Color("56c890")] ## the colours of the four balls
+func tint(a: Athlete) -> Color: return SHOW[a.ix]
 func hud(u: UI) -> void:
 	var a: Vector2 = g.picture.size; var n: int = opt.n; var side := _wide(); var row := 5 if side else n; var bw := 19.0 if n == 10 or side else 30.0; var w := bw * row + 8.0; var foes := P.filter(func(q): return q != me); var tall := 21.0 * (n / row) + 7.0 ## on its side: two short rows under the menu button, clear of the pins
 	var r := Rect2(floorf((a.x - w) / 2.0), u.off.y + (33.0 if a.x < 260.0 else 4.0), w, (tall if me else 4.0) + 10.0 * foes.size() + (3.0 if foes.size() > 0 else 0.0)); if side: r.position = u.off + Vector2(4, 30)

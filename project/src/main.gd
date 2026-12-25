@@ -76,7 +76,7 @@ func _fit() -> void: ## whole-number pixels, about 15 tiles across on a phone
 func _lay() -> void: ## the picture fills the screen; menus and buttons keep clear of a notch or a home bar
 	picture = Rect2(Vector2.ZERO, get_viewport_rect().size); var e := [0.0, 0.0, 0.0, 0.0]; zoom = 1.0
 	if game: var z := game.need(); zoom = clampf(floorf(minf(picture.size.y / z.y, picture.size.x / z.x) * px + 0.02) / px, 1.0 / px, 1.0) ## whole dots again
-	scale = Vector2(zoom, zoom); scene.px = px * zoom
+	scale = Vector2(zoom, zoom); scene.px = px * zoom; scene.fat = maxf(1.0, roundf(0.85 / zoom * scene.px) / scene.px)
 	if OS.has_feature("web"): var q := str(JavaScriptBridge.eval("window.edges?edges():''", true)).split(","); if q.size() == 4: for i in 4: e[i] = ceilf(q[i].to_float() / px)
 	var r := Rect2(e[3], e[0], picture.size.x - e[1] - e[3], picture.size.y - e[0] - e[2]); ctl.set_size(picture.size, r); ui.whole = picture; ui.off = r.position; ui.area = Rect2(Vector2.ZERO, r.size); ui.row = 22.0 if ctl.thumbs or picture.size.y > picture.size.x else 15.0
 
@@ -132,7 +132,15 @@ func _process(dt: float) -> void:
 	if game: for a in game.P: if not a.w in near: near.append(a.w)
 	scene.actors = near; var gs: Array = []; for t in gifts: if scene.view.grow(20.0).has_point(Vector2(t) * 16.0): gs.append(t)
 	scene.gifts = gs; scene.marks = [[my.at(), Color("ffd23f")]] if round and my.ball and my.ball.st == Ball.REST and mode == "walk" and not my.fin else []
+	_room_for_names()
 	save_t += dt; if save_t > 12.0 and mode != "title" and Save.d.name != "" and room_name == "": save_t = 0.0; Save.d.at = [me.tile.x, me.tile.y]; Save.d.ride = me.riding; Save.store()
+var board := Rect2() ## where the golf score is
+func _room_for_names() -> void: ## names keep out of the score, the buttons and the notch, and carry the colour from the score card
+	var at := func(r: Rect2) -> Rect2: return Rect2((r.position - position) / zoom, r.size / zoom)
+	scene.keep = at.call(Rect2(ui.off, ui.area.size)); scene.clear = []; scene.tints = {}
+	for k in ctl.spots: scene.clear.append(at.call(ctl.spots[k]))
+	if game: scene.clear.append(at.call(game.board)); for a in game.P: scene.tints[a.w] = game.tint(a)
+	elif round and round.i >= 0 and round.state != "over": scene.clear.append(at.call(board)); if round.players.size() > 1: for p in round.players: scene.tints[p.walker] = Scene.COLS[p.tag % 4]
 var can: bool: ## are you in control?
 	get: return locked == 0 and not ui.busy() and mode != "title"
 func _steer() -> void: ## the thumb, or the arrows, any direction
@@ -312,7 +320,7 @@ var turn_v := 0.22
 var watch_t := 0.0
 var aim_t := 0.0
 func strike() -> void:
-	var p := clampf(power, 0.02, 1.0); meter = -1.0; dragging = false; my.shoot(aim, p, clock); me.back = -0.45; mode = "watch"; watch_t = 0.0; sfx.play("hit", 0.5 + p * 0.5, 1.15 - p * 0.3); scene.puff(my.at(), 3 + int(p * 6.0), [Color.WHITE, Color("cdeeb0")], 40.0 * p + 10.0, 50.0 * p + 10.0); shots_seen += 1
+	var p := clampf(power, 0.02, 1.0); meter = -1.0; dragging = false; my.shoot(aim, p, clock); me.back = -0.45; mode = "watch"; watch_t = 0.0; sfx.knock("putt", 0.5 + p * 0.5, 1.12 - p * 0.24, 3.0 + p * 4.0); scene.puff(my.at(), 3 + int(p * 6.0), [Color.WHITE, Color("cdeeb0")], 40.0 * p + 10.0, 50.0 * p + 10.0); shots_seen += 1
 	net.send({"k": "h", "i": round.i, "n": my.strokes, "x": my.ball.x, "y": my.ball.y, "a": aim, "p": p, "t": clock})
 
 func _pulled(p: Vector2, from: Vector2) -> void: ## back like a slingshot
@@ -422,8 +430,12 @@ func reach() -> Vector2i: ## what is close enough to talk to, read or open
 func to_ball() -> void:
 	if me.ride != "": hop_out(true)
 	if _by_ball(): take_stance(); return
-	armed = true; want_tile = NONE
-	if me.pos.distance_to(my.at()) > 150.0 or not _go(world.near_tile(my.at() + Vector2(0, 8))): me.zip(world.near_tile(my.at() + Vector2(0, 8))); _tell_step()
+	armed = true; want_tile = NONE; var t := world.near_tile(my.at() + Vector2(0, 8)); var c := Vector2(t) * 16.0
+	if t == me.tile: ## on the right square already, only at its far edge: step to the middle. No square is closer than this one
+		if me.at.distance_to(c) > 1.0: me.route = [[c, 0.0]]
+		elif my.ball.st == Ball.REST and not my.fin and my.lost <= 0.0: take_stance()
+		return
+	if me.pos.distance_to(my.at()) > 150.0 or not _go(t): me.zip(t); _tell_step()
 func act() -> void: ## the button that changes with what is near
 	if me.busy: return
 	var t := reach() if me.ride == "" else NONE
@@ -477,14 +489,23 @@ func heard(p: Golfer, seen: Array) -> void: ## bumps and splashes from a rolling
 			"land", "drop": scene.puff(q, 3, [Color("cdeeb0")], 24.0, 16.0)
 			"boost", "jump", "loop", "cannon": scene.puff(q, 6, [Color("ffd23f"), Color.WHITE], 40.0, 40.0)
 			"boing", "gey", "pipe", "portal", "out_portal": scene.puff(q, 6, [Color.WHITE, Color("ff7ae0")], 40.0, 50.0)
-		if not e[0].begins_with("out_"): sfx.play(e[0], clampf(v, 0.15, 1.0))
+		if not e[0].begins_with("out_"): _sound_of(p, e[0], Vector2(e[1], e[2]), clampf(v, 0.15, 1.0))
+func _sound_of(p: Golfer, what: String, at: Vector2, v: float) -> void: ## each park is built of something else, and so is what the ball lands on
+	var hh := world.holes[p.hole]; var mine := p == my
+	match what:
+		"tock": sfx.knock("wall%d" % hh.course, clampf(v * 1.1, 0.15, 1.0), 1.0, 4.0 if mine and v > 0.6 else 0.0, 0.08)
+		"land": var s := hh.at(at.x, at.y); sfx.knock("sand" if s == Hole.SAND else ("wall2" if s == Hole.PLANK else "turf"), v)
+		"cup": sfx.knock("cupin", v, 1.0, 9.0 if mine else 0.0, 0.5); sfx.play(what, v)
+		"lip": sfx.knock(what, v, 1.0, 5.0 if mine else 0.0)
+		_:
+			sfx.play(what, v); if mine and what in ["splash", "burn", "fall", "out", "cannon"]: sfx.duck(7.0, 0.3)
 func rested(p: Golfer) -> void: if p == my: _send_rest("rest")
 func lost_ball(p: Golfer) -> void:
 	scene.word(p.at() - Vector2(0, 8), "+1", Color("ff8a7a")); p.walker.feel("!", 0.8)
 	if p == my: Input.vibrate_handheld(60)
 func revived(p: Golfer) -> void: if p == my: _send_rest("rest"); armed = true
 func swung(p: Golfer) -> void:
-	if scene.view.grow(20.0).has_point(p.at()) and not round.turbo: sfx.play("hit", 0.4)
+	if scene.view.grow(20.0).has_point(p.at()) and not round.turbo: sfx.knock("putt", 0.35)
 	p.walker.back = -0.4; p.swing_t = 0.5
 func gave_up(p: Golfer) -> void:
 	if p != my: return
@@ -870,7 +891,7 @@ func hud(u: UI) -> void:
 		u.big(Vector2(a.x / 2.0, a.y - 10.0), "Six sports. One very small you.", 1.0, Color("cfe6ff")); return
 	var o := ui.off; var z := o + ui.area.size ## inside the notch and the home bar
 	if round and round.i >= 0 and round.state != "over":
-		var hh := world.holes[round.hole]; var s := "%d/%d" % [round.i + 1, round.order.size()] if round.order.size() > 1 else "Hole %d" % (hh.index + 1); var ps := round.players; var w := 74.0; var solo := ps.size() == 1; var h := 25.0 if solo else 15.0 + ps.size() * 11.0; var r := Rect2(z.x - w - 4.0, o.y + 4.0, w, h); u.rect(r, Color(0.08, 0.09, 0.17, 0.78)); u.text(r.position + Vector2(5, 10), s, Color("ffd23f")); var pt := "Par %d" % round.par; u.text(Vector2(r.end.x - 5.0 - u.width(pt), 13), pt, Color("cfd6e6"))
+		var hh := world.holes[round.hole]; var s := "%d/%d" % [round.i + 1, round.order.size()] if round.order.size() > 1 else "Hole %d" % (hh.index + 1); var ps := round.players; var w := 74.0; var solo := ps.size() == 1; var h := 25.0 if solo else 15.0 + ps.size() * 11.0; var r := Rect2(z.x - w - 4.0, o.y + 4.0, w, h); board = r; u.rect(r, Color(0.08, 0.09, 0.17, 0.78)); u.text(r.position + Vector2(5, 10), s, Color("ffd23f")); var pt := "Par %d" % round.par; u.text(Vector2(r.end.x - 5.0 - u.width(pt), 13), pt, Color("cfd6e6"))
 		for i in ps.size():
 			var p := ps[i]; var y := r.position.y + 21.0 + i * 11.0; if not solo: u.rect(Rect2(r.position.x + 5.0, y - 6.0, 5, 5), Scene.COLS[p.tag % 4])
 			u.text(Vector2(r.position.x + (13.0 if not solo else 5.0), y), u.fit(p.name.trim_prefix("The ") if not solo else "Shots", 44.0), Color.WHITE if p == my else Color("cfd6e6")); var n := str(p.strokes) if not p.away else "-"; u.text(Vector2(r.end.x - 6.0 - u.width(n), y), n, Color("8ff0a0") if p.fin else Color.WHITE)

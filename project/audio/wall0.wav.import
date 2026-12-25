@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://dfa7qpxii0c05"
-path="res://.godot/imported/racket.wav-69ce6feb23b65218569c85c3110649d4.sample"
+uid="uid://b7ej2rcd65a0f"
+path="res://.godot/imported/wall0.wav-6b695075662c142ea68ac26b5825954e.sample"
 
 [deps]
 
-source_file="res://audio/racket.wav"
-dest_files=["res://.godot/imported/racket.wav-69ce6feb23b65218569c85c3110649d4.sample"]
+source_file="res://audio/wall0.wav"
+dest_files=["res://.godot/imported/wall0.wav-6b695075662c142ea68ac26b5825954e.sample"]
 
 [params]
 

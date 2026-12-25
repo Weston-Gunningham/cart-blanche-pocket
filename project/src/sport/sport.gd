@@ -31,7 +31,7 @@ func update(dt: float) -> void:
 	if not g.ui.busy() or online: _tick(dt)
 	if online: _pulse()
 	if unseen: return
-	g.scene.things.clear(); g.scene.rings.clear(); _show(dt)
+	_wipe(); _show(dt)
 	if over and now > end_t and g.game == self: g.games.done(self)
 func _tick(_dt: float) -> void: pass
 func _show(_dt: float) -> void: pass
@@ -129,12 +129,18 @@ static func trim(v: Vector3) -> Array: return [snappedf(v.x, 0.01), snappedf(v.y
 func gauss(s: float) -> float: return rnd.randfn(0.0, s)
 func shout(s: String, c := Color.WHITE, small := "") -> void: big = [s, now, c, small]
 func beep(n: String, vol := 1.0, pitch := 1.0) -> void: g.sfx.play(n, vol, pitch)
+func knock(n: String, vol := 1.0, pitch := 1.0, db := 0.0, secs := 0.14) -> void: g.sfx.knock(n, vol, pitch, db, secs) ## a ball hits something. db: how far the music steps back, for the hits that matter
 func seat(a: Athlete, p: Vector2, dir := -1) -> void: ## put their body somewhere in the world
 	a.w.free_pos = p; a.w.pose = -1; a.w.mood_t = maxf(0.0, a.w.mood_t); if dir >= 0 and a.w.dir != dir: a.w.dir = dir
 func step(a: Athlete, moved: Vector2, dt: float) -> void: a.w.rolling = moved.length() > 6.0 * dt; a.w.gait += moved.length() / 16.0 ## legs
 func thing(y: float, c: Callable) -> void: g.scene.things.append([y, c])
+func _wipe() -> void: for L in [g.scene.things, g.scene.rings, g.scene.cast, g.scene.spots]: L.clear()
+func ball(y: float, n: String, p: Vector2, z: float, roll: float, wide: float) -> void: thing(y, g.scene.ball_at.bind(n, p, z, roll)); g.scene.under(g.scene.cast, p, wide * g.scene.grown(n), maxf(0.0, z)) ## a ball and its shadow
+func lands(p: Vector2, left: float, what: int) -> void: g.scene.spots.append([p, left, what]) ## where one comes down, and in how many seconds
+func tint(a: Athlete) -> Color: return TINT[a.team] ## their colour on the score card, and beside their name
+var board := Rect2() ## where the score is, so that names keep out of it
 func leave() -> void: ## everyone is themself again
-	g.scene.things.clear(); g.scene.rings.clear(); g.scene.busy_court = -1
+	_wipe(); g.scene.busy_court = -1
 	for a in P: a.w.free_pos = null; a.w.frame = -1; a.w.rise = 0.0; a.w.gear = ""; a.w.mirror = false; a.w.pose = -1; a.w.rolling = false
 func _corner(u: UI, w: float, h: float) -> Rect2: var a: Vector2 = g.picture.size; return Rect2(floorf((a.x - w) / 2.0) if a.x < a.y * 1.1 else u.off.x + 36.0, u.off.y + 4.0, w, h) ## where the score goes: out of the way when the phone lies on its side
 func _wide() -> bool: return g.picture.size.x >= g.picture.size.y * 1.1 ## the phone lies on its side, or it is a computer
@@ -143,10 +149,11 @@ func _hint(u: UI, s: String) -> void: ## what to do now: along the bottom, or in
 	var y: float = u.off.y + u.area.size.y - 14.0
 	if not _wide(): u.outlined(Vector2(floorf((g.picture.size.x - u.width(s)) / 2.0), y), s); return
 	var L := s.split(", "); for i in L.size(): u.outlined(Vector2(u.off.x + 8.0, y - 11.0 * (L.size() - 1 - i)), L[i] + ("," if i + 1 < L.size() else ""))
-func _plate(u: UI, r: Rect2) -> void: u.rect(r, Color(0.08, 0.09, 0.17, 0.78)); u.rect(Rect2(r.position, Vector2(r.size.x, 1)), Color(1, 1, 1, 0.14))
+func _plate(u: UI, r: Rect2) -> void: board = r; u.rect(r, Color(0.08, 0.09, 0.17, 0.78)); u.rect(Rect2(r.position, Vector2(r.size.x, 1)), Color(1, 1, 1, 0.14))
+func _high() -> float: return 0.36 ## how far down the picture the big words are
 func _word(u: UI) -> void: ## the word across the screen
 	if big.is_empty(): return
 	var t := now - float(big[1]); if t > 1.7 or t < 0.0: return
-	var a: Vector2 = g.picture.size; var k := 3.0 if u.width(big[0]) * 3.0 < a.x - 10.0 else (2.0 if u.width(big[0]) * 2.0 < a.x - 8.0 else 1.0); var y := floorf(a.y * 0.36) - minf(t, 0.2) * 40.0
+	var a: Vector2 = g.picture.size; var k := 3.0 if u.width(big[0]) * 3.0 < a.x - 10.0 else (2.0 if u.width(big[0]) * 2.0 < a.x - 8.0 else 1.0); var y := floorf(a.y * _high()) - minf(t, 0.2) * 40.0
 	u.big(Vector2(a.x / 2.0, y), big[0], k + (1.0 if t < 0.06 else 0.0), big[2], UI.INK, 2)
 	if big[3] != "": u.big(Vector2(a.x / 2.0, y + 13.0), big[3], 1.0, Color("fff8e0"))

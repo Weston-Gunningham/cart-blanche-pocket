@@ -2,9 +2,9 @@ class_name Court extends Sport
 ## Tennis and pickleball, and what volleyball shares with them. Places are (across, along) from the middle of the net; team 0 plays at along > 0.
 ## Whoever hits the ball decides where it goes and tells the others. The phone in charge calls the points.
 const SP := [
-	{"run": 106.0, "slip": 0.8, "reach": 19.0, "high": 34.0, "comfy": 14.0, "r": 3.4, "up": 0.62, "on": 0.66, "ball": "b.tennis", "gear": "r.tennis", "sound": "racket", "toss": [20.0, 125.0, 0.42, 0.85]},
-	{"run": 98.0, "slip": 0.38, "reach": 17.0, "high": 32.0, "comfy": 13.0, "r": 3.4, "up": 0.58, "on": 0.64, "ball": "b.pickle", "gear": "r.paddle", "sound": "paddle", "toss": [14.0, 70.0, 0.3, 0.5]},
-	{"run": 116.0, "slip": 1.0, "reach": 15.0, "high": 30.0, "comfy": 16.0, "r": 5.6, "up": 0.36, "on": 0.4, "ball": "b.volley", "gear": "", "sound": "bump_v", "toss": [24.0, 130.0, 0.5, 0.85]}]
+	{"run": 106.0, "slip": 0.8, "reach": 19.0, "high": 34.0, "comfy": 14.0, "r": 3.4, "up": 0.62, "on": 0.66, "ball": "b.tennis", "tail": Color(1, 1, 0.8), "gear": "r.tennis", "sound": "strings", "floor": "court", "tape": "tape", "toss": [20.0, 125.0, 0.42, 0.85]},
+	{"run": 98.0, "slip": 0.38, "reach": 17.0, "high": 32.0, "comfy": 13.0, "r": 3.4, "up": 0.58, "on": 0.64, "ball": "b.pickle", "tail": Color(1, 1, 0.8), "gear": "r.paddle", "sound": "paddle", "floor": "plastic", "tape": "tape", "toss": [14.0, 70.0, 0.3, 0.5]},
+	{"run": 116.0, "slip": 1.0, "reach": 15.0, "high": 30.0, "comfy": 16.0, "r": 5.6, "up": 0.36, "on": 0.4, "ball": "b.volley", "tail": Color(0.12, 0.28, 0.6), "gear": "", "sound": "pass", "floor": "sand", "tape": "mesh", "toss": [24.0, 130.0, 0.5, 0.85]}]
 ## The four rivals: feet, how long before they move, how far off they hit, how hard, how near the lines they dare to aim, how well they choose, and how often one goes badly wrong
 const LV := [
 	{"run": 0.5, "wait": 0.46, "err": 20.0, "lift": 10.0, "pace": 205.0, "edge": 0.45, "wit": 0.2, "serve": 0.1, "slip": 0.2},
@@ -133,7 +133,7 @@ func _play(k: int, i: int, t: float, b: Vector3, v: Vector3, how: String) -> voi
 	_plans()
 func _count(_k: int, _i: int, how: String) -> void: shots = 1 if how == "serve" else shots + 1; long = maxi(long, shots)
 func _ring(a: Athlete, b: Vector3, v: Vector3, how: String) -> void: ## the sound and the sparks of a hit
-	var hard := clampf((Vector2(v.x, v.y).length() - 180.0) / 260.0, 0.0, 1.0); beep(S.sound, 0.55 + hard * 0.45, 0.92 + hard * 0.2)
+	var hard := clampf((Vector2(v.x, v.y).length() - 180.0) / 260.0, 0.0, 1.0); var big_one := how == "serve" or how == "great" or hard > 0.62; knock(S.sound, 0.6 + hard * 0.4, 0.94 + hard * 0.14, 4.0 + hard * 3.0 if big_one else 0.0)
 	if how == "great": beep("great", 0.7); g.scene.puff(scr(Vector2(b.x, b.y)) - Vector2(0, b.z), 9, [Color("ffd23f"), Color.WHITE], 60.0, 50.0, 2.0, 0.4)
 	elif hard > 0.4: g.scene.puff(scr(Vector2(b.x, b.y)) - Vector2(0, b.z), 4, [Color.WHITE], 40.0, 30.0, 2.0, 0.3)
 	if a == me and how == "great": g.scene.word(a.w.pos - Vector2(0, 34), "PERFECT!", Color("ffd23f"))
@@ -152,15 +152,19 @@ func _judge(serve: bool) -> Array:
 	return [maxf(hit, 0.0) + 0.6, by if hit >= 0.0 else foe, "WINNER" if hit >= 0.0 else "OUT"]
 func _rally() -> void:
 	if f == null: return
-	while ev_i < f.ev.size() and now >= f.t0 + f.ev[ev_i][0]: _heard_ball(f.ev[ev_i]); ev_i += 1
-	if boss() and now > f.t0 + verdict[0] + (0.4 if online and mates(1 - by).any(func(a): return not runs(a)) else 0.0): var t: int = verdict[1]; var why: String = verdict[2]; tell({"a": "p", "p": pt, "w": t, "y": why, "t": now}); _point(t, why, now)
+	while ev_i < f.ev.size() and now >= f.t0 + f.ev[ev_i][0] + _doubt(f.ev[ev_i]): _heard_ball(f.ev[ev_i]); ev_i += 1
+	if boss() and now > f.t0 + verdict[0] + (0.4 if online and _hope().any(func(a): return not runs(a)) else 0.0): var t: int = verdict[1]; var why: String = verdict[2]; tell({"a": "p", "p": pt, "w": t, "y": why, "t": now}); _point(t, why, now)
+func _doubt(e: Array) -> float: ## a friend may have got to it just before it landed. Their phone knows, and word takes a moment: until then, no thud that ends the rally
+	return 0.18 if online and e[1] == "floor" and st == "rally" and verdict[2] != "NET" and (kind == 2 or verdict[2] != "OUT") and absf(e[0] - float(verdict[0])) < 0.05 and _hope().any(func(a): return not runs(a)) else 0.0
+func _hope() -> Array: return mates(1 - by) ## who could still get to the ball
 func _heard_ball(e: Array) -> void:
 	var q: Vector3 = e[2]; var p := scr(Vector2(q.x, q.y)); var v := f.speed(e[0] - 0.01).length()
-	if e[1] == "floor": beep("bounce", clampf(v / 420.0, 0.15, 0.8), 1.0 if kind == 0 else 1.25); g.scene.puff(p, 3, [Color(1, 1, 1, 0.7)], 22.0, 18.0, 2.0, 0.3)
-	elif e[1] == "net": beep("netcord", 0.8); shake_t = now
+	if e[1] == "floor": var ends: bool = verdict[2] in ["OUT", "WINNER", "ACE!"] and absf(e[0] - float(verdict[0])) < 0.05 or kind == 2; knock(S.floor, clampf(v / 330.0, 0.3, 1.0), 1.0, 6.0 if ends else 0.0, 0.2); g.scene.puff(p, 3, [Color(1, 1, 1, 0.7)], 22.0, 18.0, 2.0, 0.3)
+	elif e[1] == "net": knock(S.tape, 0.9, 1.0 if kind != 1 else 1.12, 7.0, 0.22); shake_t = now
 var shake_t := -9.0
 # ---- points
 func _point(t: int, why: String, when: float) -> void:
+	while st == "rally" and f and ev_i < f.ev.size() and f.ev[ev_i][0] < verdict[0] + 0.05 and now > f.t0 + f.ev[ev_i][0] - 0.15: _heard_ball(f.ev[ev_i]); ev_i += 1 ## word of the point can be here before the thud that decided it
 	var late := shots == 1 and why != "ACE!"; tale.rallies += 1; tale[why] = tale.get(why, 0) + 1
 	if kind == 0 and late and fault == 0: fault = 1; shout("FAULT", Color("cfe6ff"), "Second serve"); _to("dead", when - 0.7); return
 	if late: why = "DOUBLE FAULT" if kind == 0 else "FAULT"
@@ -341,13 +345,14 @@ func _show(_dt: float) -> void:
 	if me and not robot: g.scene.rings.append([me.w.pos - Vector2(0, 1), 10.0, Color(1, 1, 1, 0.55)])
 	if st == "dead" and now > st_t + 1.1 or f == null and st != "serve" and st != "toss": return
 	var b := _hand(maxf(0.0, now - st_t) if st == "toss" else 0.0) if f == null else f.at(now - f.t0) + jog; var p := scr(Vector2(b.x, b.y)); var v := f.speed(now - f.t0) if f else Vector3.ZERO; roll += v.length() * 0.0016 + 0.02
-	if f and Vector2(v.x, v.y).length() > 250.0: for i in 3: var q := f.at(maxf(0.0, now - f.t0 - (i + 1) * 0.017)); thing(p.y - 1.0, g.scene.disc.bind(scr(Vector2(q.x, q.y)) - Vector2(0, q.z + S.r), S.r * (0.85 - i * 0.2), Color(1, 1, 0.8, 0.34 - i * 0.09)))
-	thing(p.y + 0.6, g.scene.ball_at.bind(S.ball, p, maxf(0.0, b.z - S.r), roll))
+	if f and Vector2(v.x, v.y).length() > 250.0: for i in 3: var q := f.at(maxf(0.0, now - f.t0 - (i + 1) * 0.017)); thing(p.y - 1.0, g.scene.disc.bind(scr(Vector2(q.x, q.y)) - Vector2(0, q.z + S.r), S.r * (0.85 - i * 0.2), Color(S.tail, 0.42 - i * 0.11)))
+	ball(p.y + 0.6, S.ball, p, maxf(0.0, b.z - S.r), roll, S.r + 1.2)
 	_mark()
-func _mark() -> void: ## a ring where the ball will come down on your side
+func _mark() -> void: ## where the ball will come down: rings that close on your side, a small sight on theirs
 	if f == null or st != "rally" or me == null: return
-	var e := f.first("floor"); if e.is_empty() or (e[2].y > 0.0) != (me.team == 0) or by == me.team: return
-	var left: float = f.t0 + e[0] - now; if left > 0.0: g.scene.rings.append([scr(Vector2(e[2].x, e[2].y)), 5.0 + left * 16.0, Color(1, 0.95, 0.5, 0.75) if verdict[2] != "OUT" else Color(1, 0.5, 0.4, 0.75)])
+	var e := f.first("floor"); if e.is_empty(): return
+	var left: float = f.t0 + e[0] - now; var ours: bool = (e[2].y > 0.0) == (me.team == 0); if left <= 0.0 or ours == (by == me.team): return
+	lands(scr(Vector2(e[2].x, e[2].y)), left, Scene.HINT if not ours else (Scene.OUT if verdict[2] == "OUT" else (Scene.TAKE if mates(me.team).size() == 1 or me.plan.has("mine") else Scene.THEIRS)))
 func _body(a: Athlete) -> void:
 	var up := _away(a); var w := a.w; seat(a, scr(a.at)); var v := a.v * flip; var k := (now - a.swing) / 0.27; var on := k >= 0.0 and k < 1.0; var sp := v.length(); w.frame = -1; w.mirror = false
 	if sp > 45.0 and absf(v.x) > absf(v.y) * 1.3 and not on: w.dir = 1 if v.x > 0.0 else 3

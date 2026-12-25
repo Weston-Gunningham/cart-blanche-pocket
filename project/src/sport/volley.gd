@@ -35,6 +35,7 @@ func _count(k: int, i: int, how: String) -> void: ## counted afresh each time, s
 		if e[2] != "block" and e[2] != "serve": touch += 1
 		side = 1 - t if e[3] else t
 		if e[3]: T = -1; touch = 0
+func _hope() -> Array: return mates(side) ## it can be your own partner
 func _judge(serve: bool) -> Array:
 	var foe := 1 - by
 	for e in f.ev:
@@ -133,6 +134,9 @@ func _contact(a: Athlete, b: Vector3, q: float, v: Vector2) -> void:
 	elif not cpu: to.x = clampf(b.x * 0.4 + (g.ctl.stick.x * flip * 40.0 if g.can else 0.0), -60.0, 60.0)
 	if slip and up: strike(a, b, to, secs, Vector3(0, 0, _taped(b, to, secs)) if rnd.randf() < 0.55 else Vector3(gauss(e) / secs, -s * (hl + 14.0 + rnd.randf() * 30.0 - absf(to.y)) / secs, 0.0), how); return
 	strike(a, b, to, secs, Vector3(gauss(e) / secs, gauss(e) / secs, gauss(e * 0.35)), how)
+var f_was := 0.0 ## how fast the ball came in
+var air := {} ## who is off the ground
+func _play(k: int, i: int, t: float, b: Vector3, v: Vector3, how: String) -> void: f_was = f.speed(t - f.t0).length() if f else 0.0; super(k, i, t, b, v, how)
 func _heard_ball(e: Array) -> void:
 	super(e)
 	if e[1] != "over" or not P[last].how in ["spike", "great", "roll", "tip"]: return
@@ -146,26 +150,36 @@ func b_cause(a: Athlete, q: Vector3, s: float, k: float) -> void: ## mostly stra
 	else: strike(a, Vector3(q.x, s * 1.5, q.z), Vector2((C.hw + 22.0) * (1.0 if q.x > 0.0 else -1.0), s * 60.0), 0.8, Vector3.ZERO, "block")
 # ---- the picture
 func _ring(a: Athlete, b: Vector3, v: Vector3, how: String) -> void:
-	var smash := how == "spike" or how == "great"; beep("spike" if smash else ("block" if how == "block" else "bump_v"), 1.0 if smash else 0.6, 1.0 if how != "set" else 1.2); var p := scr(Vector2(b.x, b.y)) - Vector2(0, b.z)
+	var smash := how == "spike" or how == "great"; var dug := clampf((f_was - 200.0) / 200.0, 0.0, 1.0)
+	match how:
+		"spike", "great": knock("spike", 0.82, 1.0, 8.0, 0.2)
+		"block": knock("block", 1.0, 1.0, 8.0, 0.2)
+		"serve": knock("spike", 0.6, 1.12, 5.0)
+		"set", "tip": knock("set", 0.9)
+		_: knock("pass", 0.7 + dug * 0.3, 1.0 - dug * 0.08, 5.0 if dug > 0.5 else 0.0) ## a spike dug out of the sand
+	var p := scr(Vector2(b.x, b.y)) - Vector2(0, b.z)
 	if smash or how == "block": g.scene.puff(p, 8 if how == "great" else 5, [Color("ffd23f"), Color.WHITE], 60.0, 40.0, 2.0, 0.35)
 	if a == me and how == "great": beep("great", 0.7); g.scene.word(a.w.pos - Vector2(0, 40 + high(a)), "PERFECT!", Color("ffd23f"))
 	if a == me and how == "block": g.scene.word(a.w.pos - Vector2(0, 46), "BLOCK!", Color("ffd23f"))
 	if v == Vector3.INF: return
 func _mark() -> void:
-	if f == null or st != "rally" or me == null or side != me.team: return
-	var mine := me.plan.has("mine"); var e := f.first("floor"); if e.is_empty(): return
-	var t: float = me.plan.t if mine else f.t0 + e[0]; var q: Vector2 = Vector2(me.plan.b.x, me.plan.b.y) if mine else Vector2(e[2].x, e[2].y); var left := t - now
-	if left > 0.0: ## strong enough to see on sand
-		if mine: g.scene.rings.append([scr(q), 7.0 + left * 15.0, Color(1, 1, 1, 0.85)])
-		g.scene.rings.append([scr(q), 6.0 + left * 15.0, Color(0.86, 0.2, 0.13, 0.95) if mine else Color(0.2, 0.26, 0.42, 0.5)])
+	if f == null or st != "rally" or me == null: return
+	var ours := side == me.team; var mine := ours and me.plan.has("mine"); var e := f.first("floor"); if e.is_empty() or not ours and by != me.team: return
+	var t: float = me.plan.t if mine else f.t0 + e[0]; var q: Vector2 = Vector2(me.plan.b.x, me.plan.b.y) if mine else Vector2(e[2].x, e[2].y)
+	if t > now: lands(scr(q), t - now, Scene.HINT if not ours else (Scene.TAKE if mine else (Scene.OUT if verdict[2] == "OUT" and touch == 0 else Scene.THEIRS)))
 func _body(a: Athlete) -> void:
-	var up := _away(a); var w := a.w; var z := high(a); seat(a, scr(a.at)); w.rise = z; var v := a.v * flip; var k := (now - a.swing) / 0.3; w.frame = -1; w.mirror = false
+	var up := _away(a); var w := a.w; var z := high(a); seat(a, scr(a.at)); w.rise = z
+	if air.get(a.ix, false) and z <= 0.0: knock("scuff", 1.0 if a == me else 0.5); g.scene.puff(w.free_pos, 4, [Color("f0dcae"), Color("cdae74")], 26.0, 16.0, 2.0, 0.3) ## down on the sand again
+	air[a.ix] = z > 0.0
+	if a == me and a.v.length() > 60.0 and z <= 0.0 and int(w.gait * 0.5) != stride: stride = int(w.gait * 0.5); knock("scuff", 0.45, 1.1)
+	var v := a.v * flip; var k := (now - a.swing) / 0.3; w.frame = -1; w.mirror = false
 	if v.length() > 45.0 and absf(v.x) > absf(v.y) * 1.3 and z <= 0.0: w.dir = 1 if v.x > 0.0 else 3
 	else: w.dir = 0 if up else 2
 	var b := f.at(now - f.t0) if f else Vector3.ZERO; var soon: bool = a.plan.has("mine") and touch > 0 and a.plan.t - now < 0.3 and st == "rally"
 	if z > 2.0 or soon or k >= 0.0 and k < 1.0 and a.how != "pass" or a == P[server] and (st == "toss" or st == "serve") and b != Vector3.INF: w.frame = 11 if w.dir % 2 == 1 else (10 if up else 9)
+var stride := 0
 func _tip() -> String:
 	if P[server] == me and st in ["serve", "toss"]: return "Tap to toss the ball" if st == "serve" else "Flick at the top!"
 	if pt > 3 or st != "rally" or side != me.team or not me.plan.has("mine"): return ""
-	return "Flick at the top of your jump!" if me.plan.has("jump") else ("Run to the red ring and tap" if touch == 0 else "Get under it and tap")
+	return "Flick at the top of your jump!" if me.plan.has("jump") else ("Run to the yellow ring and tap" if touch == 0 else "Get under it and tap")
 func song() -> String: return "beach"

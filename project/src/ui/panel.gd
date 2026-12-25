@@ -260,7 +260,7 @@ class Wild extends Panel_: ## a ball jumps out of the rough: stop the meter in t
 			stage = 0.0
 			if absf(m - zone) < size * 0.5: phase = "caught"; msg = "Got it! %s is yours." % Look.BALLN[kind]; ui.sfx.play("get")
 			else:
-				tries -= 1; ui.sfx.play("tock")
+				tries -= 1; ui.sfx.play("wall0")
 				if tries <= 0: phase = "fled"; msg = "It rolled away into the rough..."; ui.sfx.play("fall")
 				else: phase = "aim"; msg = ["Last try!", "So close! Try again."][tries - 1] if tries < 3 else ""; _aim(); speed *= 1.08
 	func draw() -> void:
@@ -289,7 +289,7 @@ class Wild extends Panel_: ## a ball jumps out of the rough: stop the meter in t
 			if happy or shut: ui.rect(Rect2(p.x + d - 1, p.y + 1, 7, 2), UI.INK); if happy: ui.rect(Rect2(p.x + d + 1, p.y - 1, 3, 2), UI.INK)
 			if not happy and not shut: ui.rect(Rect2(p.x + d - 1, p.y - 4, 7, 9), UI.INK); ui.rect(Rect2(p.x + d, p.y - 3, 5, 7), Color.WHITE); ui.rect(Rect2(p.x + d, p.y - 1, 3, 4), UI.INK)
 	func key(k: String) -> void:
-		if k == "A" and phase == "aim": phase = "fly"; stage = 0.0; ui.sfx.play("hit")
+		if k == "A" and phase == "aim": phase = "fly"; stage = 0.0; ui.sfx.play("putt")
 		elif k == "A" and phase in ["caught", "fled"] and stage > 0.6: finish(phase == "caught")
 		elif k == "B" and phase == "aim": phase = "fled"; stage = 0.0; msg = "You let it roll on by."
 	func miss() -> void: key("A")

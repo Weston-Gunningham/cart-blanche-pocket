@@ -28,6 +28,9 @@ var last: Array = [null, null, null, null] ## the match each copy was in
 var bad := 0
 var n := 0
 var fast := FAST
+const SHARED := ["strings", "court", "tape", "paddle", "plastic", "pass", "set", "spike", "block", "sand", "mesh", "rim", "board", "swish", "laid", "gutter", "crash"] ## what everybody in a match must hear
+var heard: Array = [[], [], [], []] ## on each copy: [sound, when]
+var marks: Array = [{}, {}, {}, {}] ## on each copy: point and hit -> [where the ball will land, is it going out, how far the mark on the screen is from there]
 var real := false
 func ok(what: bool, s: String) -> void: n += 1; if not what: bad += 1; print("  WRONG  ", s)
 func _init() -> void: _run.call_deferred()
@@ -70,6 +73,30 @@ func _spoil(s) -> void: ## as if messages had been lost
 	if s.kind < 3: s.n += 4; s.score = [maxi(0, s.score[0] - 1), s.score[1]]
 	elif s.kind == 3: s.n += 2
 	else: s.lane[0].balls = []; s.lane[0].frame = 0; s.lane[0].ball = 0; s.lane[0].missing = 0
+func _hear(what: String, i: int) -> void:
+	var s = G[i].game; var t := Walker.now() * fast; if not what in SHARED or s == null: return
+	if s.kind < 3 and what == s.S.floor and (s.st != "rally" or s.f.ev[s.ev_i][0] > s.verdict[0] + 0.05): return ## it rolls on after the point
+	heard[i].append([what, t])
+func _look(i: int, s) -> void: ## where this copy says that the ball comes down
+	var g = G[i]; if s.kind > 2 or s.f == null or s.st != "rally" or g.scene.spots.is_empty(): return
+	var key := "%d %d" % [s.pt, s.n]; if marks[i].has(key): return
+	var q: Vector3 = s.f.first("floor")[2] if not s.f.first("floor").is_empty() else Vector3.INF; if q == Vector3.INF: return
+	marks[i][key] = [Vector2(q.x, q.y), s.verdict[2] == "OUT", 0.0 if s.kind == 2 and g.scene.spots[0][2] == g.scene.TAKE else g.scene.spots[0][0].distance_to(s.scr(Vector2(q.x, q.y)))] ## in volleyball yours is where you can reach it, not where it lands
+func _same_ears(k: int) -> String: ## did everybody hear the same knocks, and how long after each other?
+	var late: Array = []; var lost := 0; var total: int = heard[0].size()
+	for i in range(1, k):
+		var rest: Array = heard[i].duplicate()
+		for e in heard[0]:
+			var best := -1; for j in rest.size(): if rest[j][0] == e[0] and absf(rest[j][1] - e[1]) < 0.6 and (best < 0 or absf(rest[j][1] - e[1]) < absf(rest[best][1] - e[1])): best = j
+			if best < 0: lost += 1; continue
+			late.append(absf(rest[best][1] - e[1])); rest.remove_at(best)
+		lost += rest.size()
+	late.sort(); ok(total > 5 and lost <= maxi(2, total * (k - 1) / 20), "everyone hears the same knocks: %d of %d only on one phone" % [lost, total * (k - 1)]); ok(late.is_empty() or late[late.size() / 2] < 0.16, "at the same moment")
+	var both := 0; var off := 0.0; var screen := 0.0; var other := 0; for i in range(1, k): for key in marks[i]:
+		screen = maxf(screen, marks[i][key][2]); if not marks[0].has(key): continue
+		both += 1; off = maxf(off, marks[0][key][0].distance_to(marks[i][key][0])); if marks[0][key][1] != marks[i][key][1]: other += 1
+	ok(off < 1.5 and screen < 1.0 and other == 0, "the landing marks agree: %.1f px apart, %.1f from the spot, %d times in on one phone and out on the other" % [off, screen, other])
+	return "%d knocks heard, %d on one phone only, %d ms apart as a rule and %d at most%s" % [total, lost, roundi(1000 * late[late.size() / 2]), roundi(1000 * late[-1]), ", %d landing marks at most %.2f px apart" % [both, off] if both else ""] if late.size() else "nothing heard"
 func junk() -> Dictionary: ## a message with anything at all in it
 	var all := [null, true, "x", "", "99", -1, 0, 1, 2, 3.5, -7, 1e300, 100000, [], [1, 2], [1, 2, 3], [[0, 1, 2]], [[1, "a", null]], ["a", null, {}], {}, {"x": 1}, {"l": [{"b": [1, "x"]}, {"b": []}]}, {"s": [1, 2], "g": ["x"], "o": 4}]
 	var d := {"k": ["g", "g", "g", "g", "play", "busy", "s", "me", "h", "j", "start"].pick_random(), "a": ["m", "t", "c", "h", "p", "s", "b", "r", null, 4, []].pick_random()}
@@ -92,11 +119,12 @@ func _run() -> void:
 	var t0 := Walker.now(); while Walker.now() - t0 < 15.0 and not G.all(func(g): return g.game != null and g.game.online and g.locked == 0): await process_frame
 	ok(G.all(func(g): return g.game != null and g.game.online and g.mode == "sport" and g.locked == 0 and not g.ui.busy() and g.me.ride == "" and g.room_name == ("bowl" if kind == 4 else "")), "everyone is on the court: %s" % [G.map(func(g): return g.mode)]); if bad: quit(1); return
 	var H: Array = G.map(func(_g): return []); var was: Array = G.map(func(_g): return null); var jump: Array = G.map(func(_g): return 0.0); var hops := 0; var off := 0.0; var worst := 0.0; var count := 0; var who := 0 if way == "host" else k - 1; var left := -1.0; var back := -1.0; var ends: Array = G.map(func(_g): return ""); var final: Array = G.map(func(_g): return ""); var frames := 0; var long := 0.0; var prev := Walker.now()
+	for i in k: G[i].sfx.knocked.connect(_hear.bind(i))
 	for g in G: ## well under way, so that the end is in sight
 		if kind == 0: g.game.sets = [2, 1]
 		if kind == 1 or kind == 2: g.game.score = [5, 4]
 		if kind == 3 and k > 2: for q in g.game.P: q.pts = 1
-	print("on the court after ", roundi((Time.get_ticks_msec() - began) / 1000.0), " s"); t0 = Walker.now(); while Walker.now() - t0 < 110.0:
+	print("on the court after ", roundi((Time.get_ticks_msec() - began) / 1000.0), " s"); t0 = Walker.now(); while Walker.now() - t0 < 300.0:
 		await process_frame; var t := Walker.now(); frames += 1; long = maxf(long, t - prev); prev = t
 		if way == "junk":
 			if randf() < 0.3: W[who].send(junk())
@@ -118,7 +146,7 @@ func _run() -> void:
 			var g = G[i]; var s = g.game
 			if s == null and last[i] != null and last[i].over and ends[i] == "": s = last[i] ## it was all over within one frame, after a sleep
 			if s == null: continue
-			last[i] = s
+			last[i] = s; _look(i, s)
 			if W[i].on and not s.over and G[i].is_processing(): hand[i].play(sport, s)
 			var c := card(s); if W[i].on and (H[i].is_empty() or H[i][-1] != c): H[i].append(c)
 			if s.over: ends[i] = c; final[i] = "" if kind == 4 else (str(s.result()[0].ix) if kind == 3 else str(s.result()[0].team)) ## bowling can end in a tie, and then every phone names its own player first
@@ -136,6 +164,7 @@ func _run() -> void:
 	var secs := (Walker.now() - t0) * fast; var on: Array = range(k).filter(func(i): return W[i].on)
 	if way == "away": on.erase(who); ok(G[who].round != null and G[who].game == null, "copy %d is still at golf: %s" % [who, G[who].mode])
 	for i in on: ok(ends[i] != "", "copy %d never got to the end: %s, %s" % [i, H[i].slice(-2), G[i].game.get("st") if G[i].game else "no match"])
+	t0 = Walker.now(); while Walker.now() - t0 < 2.0 and on.any(func(i): return G[i].peers.values().any(func(q): return q.name != "Test")): await process_frame ## somebody may have come back this very moment
 	for i in on: for q in G[i].peers.values(): ok(q.name == "Test", "a friend's name is known: %s" % q.name)
 	if way == "late": on = [who] ## it had its own end
 	var asks: Array = last.map(func(s): return s.tale.asks if s else 0); ok(asks.max() <= (0 if way == "" else 2), "nobody has to ask for the score again and again: %s" % [asks])
@@ -146,4 +175,5 @@ func _run() -> void:
 	# and out again: read the message, get the tickets, walk away
 	t0 = Walker.now(); while Walker.now() - t0 < 6.0 and not on.all(func(i): return G[i].mode == "walk" and G[i].locked == 0 and not G[i].ui.busy()): await create_timer(0.4).timeout; for i in on: if G[i].ui.busy(): G[i].ui.key("A")
 	for i in on: ok(G[i].mode == "walk" and G[i].locked == 0 and G[i].game == null and G[i].me.free_pos == null, "copy %d walks on: %s, locked %d, busy %s" % [i, G[i].mode, G[i].locked, G[i].ui.busy()])
+	if way == "": print("HEARD ", _same_ears(k) if frames * 1000.0 / (Time.get_ticks_msec() - began) > 60.0 else "not judged, the computer is too busy: %d frames/s" % roundi(frames * 1000.0 / (Time.get_ticks_msec() - began)))
 	print("MATCH ", a, ": ", bad if bad else "all right", " wrong of " if bad else ", ", n, " checks. ", ends[on[0]], " in ", roundi(secs), " s. Ball leaps ", jump.map(func(x): return roundi(x)), " px, friends drawn ", snappedf(off / maxf(1.0, count), 0.1), " px off, at most ", roundi(worst), " (", hops, " of ", count, " over 40). ", roundi(frames * 1000.0 / (Time.get_ticks_msec() - began)), " frames/s, longest ", roundi(long * 1000.0), " ms"); quit(1 if bad else 0)

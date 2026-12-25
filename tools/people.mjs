@@ -136,7 +136,7 @@ export const BALLS = [
 export function ballSheet() {
   const S = new Img(48, 12 * BALLS.length);
   BALLS.forEach((B, r) => { for (let f = 0; f < 4; f++) {
-    const o = new Img(12, 12); o.oval(5.5, 5.5, 5.4, 5.4, P.K);
+    const o = new Img(12, 12); o.oval(5.5, 5.5, 6, 6, (x, y) => (y > 8 ? [255, 251, 234, 70] : '#fffbea')).oval(5.5, 5.5, 5.2, 5.2, P.K);
     o.oval(5.5, 5.5, 4.4, 4.4, (x, y) => {
       const X = x - 5.5, Y = y - 5.5, a = f * Math.PI / 4, u = X * Math.cos(a) + Y * Math.sin(a), v = -X * Math.sin(a) + Y * Math.cos(a), R = Math.hypot(X, Y), s = f * 2;
       switch (B.pat) {

@@ -11,13 +11,14 @@ Godot 4.7 game in `project/`, plus Node tools that draw all its art and a small 
 | `project/src/sport/` | The other five sports. `games.gd` the way in and out: menus, who plays, starting online, prizes. `sport.gd` what they share. `court.gd` tennis and pickleball, with `flight.gd` for the ball in the air. `volley.gd` builds on `court.gd`. `hoops.gd` HORSE. `bowl.gd` with `rack.gd` for the pins. `athlete.gd` one player. How good each level is: `LV` in `court.gd`, `hoops.gd`, `bowl.gd` |
 | `project/src/match/` | Golf: `golfer.gd` one player, `round.gd` a game over some holes, `net.gd` the link to the server |
 | `project/src/world/` | `world.gd` the map and where you can stand, `walker.gd` people and carts, moving in any direction, `scene.gd` everything drawn above the ground |
+| `project/src/core/sfx.gd` | Music and effects. `knock` for anything that is hit (each time a little different, tells the tests), `duck` to make the music step back |
 | `project/src/ui/` | Panels, menus, card, map, wild balls, and every line of dialogue in `words.gd` |
 | `project/src/core/` | `controls.gd` the invisible thumb stick, taps, keys and the few floating buttons. Saving, sound, character and cart looks |
 | `project/data/courses/*.txt` | The 90 golf holes, drawn as text. Letters are listed in `CODE` in `hole.gd` |
 | `project/data/par/*.txt` | Written by `project/tests/bake.gd`. Never edit |
 | `project/data/world.*`, `project/art/`, `project/audio/` | Written by `npm run art`. Never edit |
-| `tools/` | The art, map and sound makers, and `build.mjs`. `world.mjs` lays out the map, `courts.mjs` draws the courts, `tiles.mjs`, `props.mjs`, `people.mjs`, `cart.mjs` the rest |
-| `project/tests/` | Tests that run inside the game. `thumbs.gd` is the pretend player with a phone |
+| `tools/` | The art, map and sound makers, and `build.mjs`. `impacts.mjs` makes the sound of every hit out of what is hit, `audio.mjs` the tunes and the rest. `world.mjs` lays out the map, `courts.mjs` draws the courts, `tiles.mjs`, `props.mjs`, `people.mjs`, `cart.mjs` the rest |
+| `project/tests/` | Tests that run inside the game. `thumbs.gd` is the pretend player with a phone, `film.gd` measures what Godot's Movie Maker records |
 | `build/web/` | The finished game, kept in git because the host has no Godot. Written by `build.mjs` |
 | `server.mjs` | Serves `build/web` and passes messages between players in a room at `/ws` |
 
@@ -38,6 +39,11 @@ Godot 4.7 game in `project/`, plus Node tools that draw all its art and a small 
 - Friends are shown a fifth of a second late (`heard` and `_trail` in `walker.gd`), so an uneven connection still looks even. A passenger's picture is locked to the driver, so any jerk there shakes the whole screen.
 - No fresh circles, arcs or polygons in busy drawing. Use `disc`, `hoop` and `shade` in `scene.gd`, which keep small stamps. Fresh curves doubled the frame time.
 - After changing a sport or a level: `npm run test:sports`, `npm run test:matches` and `npm run test:pair`, then look at it upright and sideways.
+- A ball in a match is drawn with `ball(...)` and its landing place marked with `lands(...)`, both in `sport.gd`. They bring the shadow, the rim and the closing ring. Not on your own.
+- Names and words over people go through `say` in `scene.gd`, never `draw_string`. `_names` finds them places where they cover neither each other, a ball, the score nor a button.
+- Something is hit: `knock(sound, loudness, pitch, dB, seconds)`. Give dB only for the hits that matter: that is how far the music steps back.
+- What a friend does arrives a moment late. A sound that a friend can still prevent waits for word (`_doubt` in `court.gd`), or phones hear different things.
+- After changing how a sport looks or sounds: `npm run test:film`, also with `SIZE=1013x468`, and look at the stills in `shots/`.
 - After changing the map: `npm run test:trees` and `npm run test:rides`.
 - After changing a hole: `node tools/world.mjs`, then for that course `./g.sh --headless --path project -s res://tests/bake.gd -- <0-4>`, then `npm run test:play`, then look at it.
 - After adding a script with a new `class_name`: `./g.sh --headless --path project --import`.

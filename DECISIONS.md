@@ -10,6 +10,16 @@
 | Tennis matches are short: first to three games | A match should fit in a few minutes |
 | In doubles and volleyball your computer partner is never the weakest sort | A hopeless partner loses the match for you, at the very level meant for beginners |
 | HORSE has the basket always in line, and only the length of the pull counts | Aiming in two directions by thumb was luck, not skill |
+| Balls have a dark line around them and a pale one around that | One of the two always stands out, on sand, wood, grass, asphalt or a white line |
+| A ball's shadow gets wide and pale when it is high, small and dark when it touches | It is the only way to see height from above |
+| A yellow ring closes where you have to be, pale blue where your partner goes, a red cross for a ball that is going out, a small sight on the other side | Colour and shape both say it, for people who see colours differently |
+| The three-point area at HORSE is blue instead of orange | An orange ball disappeared on it |
+| Names move aside for each other, for balls and for the score. With no room at all a name is left out for a moment | Better none than two on top of each other |
+| Names carry the colour from the score card | You see at once who is with you |
+| With the phone on its side, names and small balls are drawn bigger than the rest | The whole court has to fit, and they became too small to read |
+| Every hit is made from what is hit: strings, paddle, sand, rim, wood, and a wall sound for each golf park. Made in code like everything else | The owner asked for material-specific sounds. Loudness is set for a phone's small speaker |
+| The music steps back 3 to 9 dB for a fifth of a second, only for serves, hard hits, winners, the cup, the rim and the pins | At every hit it would pump |
+| Online, the thud that ends a rally waits 0.18 seconds if a friend might still have got to the ball | Otherwise phones heard a thud for balls that were saved |
 | Bowling: everyone throws at the same time, and the computer waits at every frame | Watching three others bowl is dull on a phone |
 | If two phones claim the same ball, the later hit in the rally wins, then the earlier one | Both phones work it out alike without asking |
 | A friend who leaves is replaced by a computer player, and may come back into the same match | The others can finish |

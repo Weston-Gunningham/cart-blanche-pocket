@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://bjw718v61o257"
-path="res://.godot/imported/bounce.wav-c93d3d4d0f557f21e30e98231922a7a4.sample"
+uid="uid://bd65qssnib3it"
+path="res://.godot/imported/wall2.wav-b1eeafbb2b614a44f3de8d0849c408ce.sample"
 
 [deps]
 
-source_file="res://audio/bounce.wav"
-dest_files=["res://.godot/imported/bounce.wav-c93d3d4d0f557f21e30e98231922a7a4.sample"]
+source_file="res://audio/wall2.wav"
+dest_files=["res://.godot/imported/wall2.wav-b1eeafbb2b614a44f3de8d0849c408ce.sample"]
 
 [params]
 
